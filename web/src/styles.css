@@ -271,7 +271,9 @@ textarea.champ{height:auto;padding:var(--s2) var(--s3);line-height:1.5;resize:no
    six others ALL have the same width, empty or full. No more narrow band
    for an empty day: a week whose columns change size with their content no
    longer reads at a glance. */
-.board{flex:1;display:flex;overflow:auto;min-height:0}
+/* The week scrolls sideways with a trackpad, a wheel or a finger, without a scrollbar. */
+.board{flex:1;display:flex;overflow:auto;min-height:0;scrollbar-width:none}
+.board::-webkit-scrollbar{display:none}
 .col{flex:1 1 0;min-width:170px;border-right:1px solid var(--col-line);display:flex;flex-direction:column;min-height:0}
 /* Today: the blue marker on top of the column. */
 .col.today{flex:1.9 1 0;min-width:300px;background:var(--today-bg);box-shadow:inset 0 2px 0 var(--acc)}
@@ -288,7 +290,7 @@ textarea.champ{height:auto;padding:var(--s2) var(--s3);line-height:1.5;resize:no
 /* ------------------------------ day -------------------------------- */
 /* The day's page: a blue veil at the top, which scrolls with the page. */
 .zoom{
-  flex:1;overflow:auto;padding:var(--s5) var(--s5) 96px;min-height:0;
+  flex:1;overflow-x:hidden;overflow-y:auto;padding:var(--s5) var(--s5) 96px;min-height:0;
   background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 7%,transparent),transparent 180px) no-repeat local;
 }
 .zh{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-bottom:var(--s4);padding-bottom:var(--s3);border-bottom:1px solid var(--line)}
@@ -336,13 +338,14 @@ textarea.champ{height:auto;padding:var(--s2) var(--s3);line-height:1.5;resize:no
 .outliner.dense .otext{min-width:5ch}
 .oedit{
   outline:0;overflow-wrap:break-word;color:var(--txt);border-radius:var(--r-sm);
-  /* The strike is always there, transparent: checking colours it in. */
-  text-decoration:line-through;text-decoration-color:transparent;text-decoration-thickness:1.5px;
+  /* No decoration until the line is checked: a strike kept transparent would be
+     painted by a text selection. Checking adds it, and its colour fades in. */
+  text-decoration-line:none;text-decoration-color:transparent;text-decoration-thickness:1.5px;
   transition:color .26s var(--ease) .12s,text-decoration-color .3s var(--ease) .14s;
 }
 .oedit:focus{background:var(--focus-bg);box-shadow:0 0 0 2px var(--focus-ring)}
 .oedit:empty::before{content:"…";color:var(--dimmer)}
-.orow.done .oedit{color:var(--done);text-decoration-color:currentColor}
+.orow.done .oedit{color:var(--done);text-decoration-line:line-through;text-decoration-color:currentColor}
 /* Optional line ("si j'ai le temps"): dashed checkbox, greyed text. Checked,
    it takes back the normal rendering of a done line. */
 .cb.opt:not(.on){border-style:dashed}
