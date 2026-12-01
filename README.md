@@ -21,7 +21,7 @@ The interface is in French for now. The code and the docs are in English.
 ## What it does
 
 - **Today, Week, To decide.** An outliner made for the keyboard and the thumb: groups, sub-tasks, notes, times, and drag and drop across days. Shortcuts follow Dynalist.
-- **The night tidies up.** At 01:00 a deterministic pass moves unchecked lines to the next day. Checked lines stay where they were done. Optional lines ("if I have time") go back to *To decide* instead of piling up. The pass makes no LLM call, and every run can be undone.
+- **The night tidies up.** At 01:00 a deterministic pass moves unchecked lines to the next day. Checked lines stay where they were done, and nothing unchecked is ever left behind on an earlier day. Optional lines ("if I have time") go back to *To decide* instead of piling up. The pass makes no LLM call, and every run can be undone.
 - **One Ctrl+Z for everything.** SQLite triggers record every change, whether it comes from you, from the assistant or from a paste of ten lines. Undo and redo work the same way for all of them.
 - **An assistant that keeps quiet until asked.** A chat (any OpenAI-compatible model) with tools to add, move, reorganise and schedule tasks. It never interrupts you. You can send a message and close the app, and the answer will be there when you come back.
 - **Google Calendar, mirrored.** Your appointments come in through private `.ics` links and show up as ordinary lines that you can check.
@@ -73,6 +73,7 @@ The vault is served over HTTP at `/coffre-agents/mcp`, with one token per client
 
 ```bash
 node scripts/test-tidy.mjs        # outliner moves and indentation (pure functions)
+node scripts/test-night.mjs       # the night tidy-up, on a throwaway database
 node scripts/e2e-gcal.mjs         # calendar mirror, end to end, on a throwaway database
 node scripts/e2e-vault.mjs        # vault, end to end, in headless Chromium with virtual passkeys
 node scripts/kb-bench.mjs         # knowledge-base search quality on your own questions

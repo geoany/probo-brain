@@ -17,7 +17,7 @@
   "scripts": {
     "start": "node server/index.js",
     "build": "cd web && npm install && npm run build",
-    "test": "node scripts/test-tidy.mjs && node scripts/e2e-gcal.mjs"
+    "test": "node scripts/test-tidy.mjs && node scripts/test-night.mjs && node scripts/e2e-gcal.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",

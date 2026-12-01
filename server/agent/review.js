@@ -1,6 +1,6 @@
 import { db, today, addDays, logJournal } from '../db.js'
 import {
-  listDay, moveTask, getTask, aDuTravailRestant, repositionedByUser
+  listDay, moveTask, getTask, aDuTravailRestant
 } from '../tasks.js'
 import { createConversation, listConversations } from './conversations.js'
 import { jourDeSemaine } from './prompt.js'
@@ -11,22 +11,30 @@ import { jourDeSemaine } from './prompt.js'
  * At the end of the day, we go over everything that is not ticked and send it to
  * tomorrow.
  *
- * Two things hold it back, and they are what makes the difference between a
- * tidy-up and a sweep:
- *   - a fully ticked group stays on its day; calendar appointments and booked
- *     calls never move (moveTask guard);
- *   - what the user has just replaced by hand is left in place, otherwise the
- *     calendar flickers (the night sends it to tomorrow, they bring it back in the
- *     morning, it leaves again the next evening).
+ * Only two things stay behind: a fully ticked group stays on its day (it is the
+ * title of the work done), and calendar appointments never move (moveTask guard).
+ * Optional lines go back to "À définir".
+ *
+ * The night also catches up on EVERY earlier day, not only the reviewed one.
+ * Reviewing a single day left anything it skipped stranded in the past for good,
+ * since the next night looks at another day. Nothing unchecked stays behind.
+ * (A former exception, leaving alone what the user had placed by hand in the last
+ * 40 hours, stranded tasks exactly that way and was removed on 1 December 2026.)
  *
  * No model call here: tidying must be predictable and free. The model steps in
  * only if it is asked to comment on the review.
  */
 
+/** The earlier days that still hold unchecked work, oldest first, whatever their age. */
+function strandedDays (day) {
+  return db.prepare(`SELECT DISTINCT day FROM tasks
+                     WHERE day IS NOT NULL AND day < ? AND checked = 0 AND checkbox = 1
+                       AND (source IS NULL OR source <> 'gcal')
+                     ORDER BY day`).all(day).map(r => r.day)
+}
+
 export function planReview ({ day = today(), to = null } = {}) {
   const tomorrow = to || addDays(day, 1)
-  const tasks = listDay(day)
-
   const plan = {
     day,
     fait: [],
@@ -36,6 +44,15 @@ export function planReview ({ day = today(), to = null } = {}) {
     respecte: [],
     optionnelles: []
   }
+  for (const d of [...strandedDays(day), day]) planDay(plan, d, d === day, tomorrow)
+  plan.summary = summarize(plan)
+  return plan
+}
+
+/** Sorts one day's lines into the plan; `reviewed` is the day under review
+    (the others are caught up: their ticked lines are not reported again). */
+function planDay (plan, day, reviewed, tomorrow) {
+  const tasks = listDay(day)
 
   // An optional line ("if I have the time") not ticked is never carried over to
   // tomorrow: it goes into A definir, at any depth. Those sleeping under a ticked
@@ -49,35 +66,26 @@ export function planReview ({ day = today(), to = null } = {}) {
   const goToInbox = new Set()
   for (const t of tasks) {
     if (!t.optional || t.checked || t.source === 'gcal' || underChecked(t)) continue
-    plan.optionnelles.push({ id: t.id, content: t.content })
+    plan.optionnelles.push({ id: t.id, content: t.content, from: day })
     goToInbox.add(t.id)
   }
 
   for (const t of tasks) {
     if (t.parentId) continue // subtasks follow their parent
     if (goToInbox.has(t.id)) continue // already among the optional ones
-    if (t.checked) { plan.fait.push({ id: t.id, content: t.content }); continue }
+    if (t.checked) { if (reviewed) plan.fait.push({ id: t.id, content: t.content }); continue }
 
 
     // A fully ticked group stays on its day: it serves as the title of the work
     // done, and pushing it back would only move an empty shell. It does not count
     // as a finished task, so it does not enter the report.
-    if (!aDuTravailRestant(t.id)) { plan.laisse.push({ id: t.id, content: t.content }); continue }
+    if (!aDuTravailRestant(t.id)) { if (reviewed) plan.laisse.push({ id: t.id, content: t.content }); continue }
+    // A calendar appointment never moves: moveTask would refuse it anyway.
+    if (t.source === 'gcal') continue
 
-    // The dead zone: two thresholds instead of one. As long as the user's gesture
-    // is fresh, the night has nothing to say, and the back-and-forth stops.
-    const humanMove = repositionedByUser(t.id)
-    if (humanMove) {
-      plan.respecte.push({ id: t.id, content: t.content, quand: today(new Date(humanMove.created_at)) })
-      continue
-    }
-
-    plan.reporte.push({ id: t.id, content: t.content, to: tomorrow })
+    plan.reporte.push({ id: t.id, content: t.content, to: tomorrow, from: day })
     if (t.moveCount >= 3) plan.traine.push({ id: t.id, content: t.content, reports: t.moveCount })
   }
-
-  plan.summary = summarize(plan)
-  return plan
 }
 
 export function applyReview (plan, { dryRun = false } = {}) {
@@ -142,6 +150,10 @@ function summarize (plan) {
 
   if (plan.reporte.length) {
     l.push(`J'ai repoussé à demain (${plan.reporte[0].to}) : ${enumerate(plan.reporte.map(r => clean(r.content)))}.`)
+  }
+  const caughtUp = plan.reporte.filter(r => r.from && r.from !== plan.day)
+  if (caughtUp.length) {
+    l.push(`Dont ${caughtUp.length === 1 ? '1 ligne restée' : `${caughtUp.length} lignes restées`} sur un jour d'avant : ${enumerate(caughtUp.map(r => `${clean(r.content)} (${r.from})`))}.`)
   }
 
   const opt = plan.optionnelles || []
@@ -220,7 +232,7 @@ export function undoReview (journalId) {
   for (const m of (plan.reporte || [])) {
     const t = getTask(m.id)
     if (!t) continue
-    moveTask(m.id, plan.day)
+    moveTask(m.id, m.from || plan.day)
     // The carry-over is erased: this task never really dragged an extra day.
     db.prepare('UPDATE tasks SET moved_from = NULL, move_count = CASE WHEN move_count > 0 THEN move_count - 1 ELSE 0 END WHERE id = ?')
       .run(m.id)
@@ -229,7 +241,7 @@ export function undoReview (journalId) {
   // The optional ones that went into A definir also return to their day.
   for (const o of (plan.optionnelles || [])) {
     if (!getTask(o.id)) continue
-    moveTask(o.id, plan.day)
+    moveTask(o.id, o.from || plan.day)
     rendus.push(o.content)
   }
   db.prepare('UPDATE journal SET detail = ? WHERE id = ?')

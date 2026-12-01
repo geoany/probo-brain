@@ -173,10 +173,11 @@ There is one entry point, `POST /api/nuit` (`nuitComplete` in `night-actions.js`
 
 ### 1. Tidy up (`review.js`), deterministic and free
 
-- everything unchecked moves to tomorrow;
-- checked tasks never move, and a group whose contents are all done stays on its day;
-- **the dead zone**: a task the user moved manually within the last 40 hours is not moved again. Without this second threshold the calendar flickered: night sent it to tomorrow, the user brought it back in the morning and night moved it again;
+- everything unchecked moves to tomorrow, **from every earlier day**, not only the reviewed one;
+- checked tasks never move, a group whose contents are all done stays on its day, calendar appointments never move, and an optional task goes back to "À définir";
 - anything that has lingered through more than three postponements is flagged.
+
+**Nothing unchecked stays in the past.** The night used to review a single day and to leave alone any task the user had moved by hand in the last 40 hours (a "dead zone" against flicker). Together, those two rules stranded tasks for good: a task skipped once was never looked at again, since the next night reviews another day. The night now catches up on every earlier day that still holds unchecked work (`strandedDays` in `review.js`), the exception is gone, and every caught-up task remembers its own day (`from`) so that undoing the review puts it back there. Covered by `scripts/test-night.mjs`.
 
 There is no model call at this layer. The report is written in the first person and limited to about ten lines. Beyond that it is no longer read, and something unread corrects nothing. It lives in the JOURNAL (`kind = 'revue'`, read by `listReviews`), not in a conversation thread: something the machine says on its own must not seek the eye.
 
@@ -198,7 +199,7 @@ There are three authors, and the distinction matters:
 - `agent`: a move requested aloud in chat. **Human too**: the user wanted it and simply used speech.
 - `auto`: night processing, wake-up processing and capillary propagation. The only machine decision, and the only one not allowed to protect itself from itself.
 
-This journal feeds the night dead zone and the `why_moved` tool, which answers "why is this task here" by telling the story of its last five moves.
+This journal feeds the `why_moved` tool, which answers "why is this task here" by telling the story of its last five moves.
 
 ## Time slots (`server/schedule.js`)
 

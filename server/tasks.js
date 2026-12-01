@@ -678,19 +678,3 @@ export function recentMoves ({ jours = 30, actor = null, limit = 400 } = {}) {
     ? db.prepare('SELECT * FROM moves WHERE created_at >= ? AND actor = ? ORDER BY id DESC LIMIT ?').all(since, actor, limit)
     : db.prepare('SELECT * FROM moves WHERE created_at >= ? ORDER BY id DESC LIMIT ?').all(since, limit)
 }
-
-/**
- * A task the user brought back themselves, by hand, recently.
- *
- * This is the dead zone: the night just sent it to tomorrow, they bring it back in the
- * morning, and without this memory it left again the same evening. So we do not move
- * again what they just placed back, for two days.
- */
-export function repositionedByUser (taskId, { heures = 40 } = {}) {
-  const since = now() - heures * 3600000
-  // 'agent' counts as much as 'user': a task placed by the assistant was so
-  // because the user asked it out loud. Only 'auto' is a machine
-  // decision, and it is the only one that may not protect itself from itself.
-  return db.prepare("SELECT * FROM moves WHERE task_id = ? AND actor IN ('user','agent') AND created_at >= ? ORDER BY id DESC LIMIT 1")
-    .get(taskId, since) || null
-}
