@@ -467,6 +467,9 @@ if (existsSync(WEB_DIST)) {
   // Express 5: no app.get('*'), we fall back on a final middleware.
   app.use((req, res) => {
     if (req.path.startsWith('/api')) return res.status(404).json({ error: 'not found' })
+    // A missing file (an icon, a script) is a 404, never the page itself:
+    // a browser asking for /favicon.ico must not receive HTML.
+    if (/\.[a-z0-9]+$/i.test(req.path)) return res.status(404).end()
     // Opening the invitation link sets the long-lived session right away,
     // before the page even starts: the device is recognized afterwards.
     if (req.query.t === TOKEN) setSessionCookie(res)
