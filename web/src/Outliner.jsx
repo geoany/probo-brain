@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { renderMarkdown, rawHtml, escapeHtml, noteHtml } from './markdown.js'
-import { IconNote, IconClock, IconCalendar } from './Icons.jsx'
+import { IconNote, IconClock, IconCalendar, IconOptionnelle } from './Icons.jsx'
 
 /**
  * Keyboard-driven outliner, one line = one task in the database.
@@ -445,6 +445,12 @@ export default function Outliner ({
                   <button className="btn ico sm nu" tabIndex={-1} title="Jour (ctrl + K)"
                     onClick={e => onMoveDay?.(t, e.currentTarget.getBoundingClientRect())}>
                     <IconCalendar size={14} />
+                  </button>
+                  {/* Optional, "si j'ai le temps": the same gesture as Alt+O, in plain sight. */}
+                  <button className={`btn ico sm nu${t.optional ? ' on' : ''}`} tabIndex={-1}
+                    title={t.optional ? 'Plus optionnelle (alt + O)' : "Optionnelle, si j'ai le temps (alt + O)"}
+                    onClick={() => onToggleOptional?.(t.id)}>
+                    <IconOptionnelle size={14} />
                   </button>
                 </span>
                 )}
