@@ -2,8 +2,10 @@
    and to serve the shell offline. Data always goes through the
    network, a task is never cached (a stale list is worse
    than a missing list). */
-const SHELL = 'probo-brain-shell-v2'
-const ASSETS = ['/', '/index.html', '/manifest.webmanifest']
+const SHELL = 'probo-brain-shell-v3'
+// The manifest is never cached here: a stale copy kept the old name and icon
+// of an installed app long after they changed on the server.
+const ASSETS = ['/', '/index.html']
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()))
@@ -13,7 +15,7 @@ self.addEventListener('activate', e => {
 })
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url)
-  if (url.pathname.startsWith('/api')) return
+  if (url.pathname.startsWith('/api') || url.pathname === '/manifest.webmanifest') return
   if (e.request.mode === 'navigate') {
     // The shell kept offline is refreshed on every successful visit.
     // Without that it ages forever and ends up pointing to a bundle that
