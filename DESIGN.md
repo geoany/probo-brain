@@ -26,13 +26,14 @@ progress segment), `--opt` (optional lines and the bonus) and `--ok`.
 
 | Face | Role | Use |
 |---|---|---|
-| **Archivo Narrow** 600–700 | titles and the name | the day title (32 px, 28 on a phone), section heads, "Probo Brain" |
+| **Unbounded** 700 | the name, and only the name | "Probo Brain" in the sidebar, on the launch screen and the sign-in screen |
+| **Archivo Narrow** 600–700 | titles | the day title (32 px, 28 on a phone), section heads |
 | **Exo** 500–600 | the interface | navigation, buttons, tags, counters, times, shortcuts. Small (11.5 to 13.5 px), slightly spaced: read like an instrument |
 | **Mulish** 450 | the text you read | task lines, notes, the assistant's answers. 15 px (16 on a phone), line height 1.5 |
 
-The three are self-hosted (`web/public/fonts/`, SIL Open Font License) so that
-the app works offline and calls no third party. CSS variables: `--fh`, `--fu`,
-`--ft`.
+The four are self-hosted (`web/public/fonts/`, SIL Open Font License) so that
+the app works offline and calls no third party. CSS variables: `--fl`, `--fh`,
+`--fu`, `--ft`.
 
 ## The rule: one scale, building blocks
 

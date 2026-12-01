@@ -4,7 +4,7 @@
  * ONE scale for everything, set in variables below, and nothing outside it:
  *  - 5 text sizes: --fs-xs (11.5) --fs-sm (12.5) --fs-md (15) --fs-lg (16) --fs-xl (20),
  *    plus --fs-ui (13.5, navigation) and --fs-titre (32, the day title);
- *  - 3 typefaces: --fh Archivo Narrow (titles), --fu Exo (interface), --ft Mulish (text);
+ *  - 4 typefaces: --fl Unbounded (the name), --fh Archivo Narrow (titles), --fu Exo (interface), --ft Mulish (text);
  *  - 2 control heights: --h-sm (24) and --h (32), 32 and 40 on the phone;
  *  - 4 radii, all 2 px: right angles everywhere, no round bubble;
  *  - 5 spacings: --s1 (4) --s2 (8) --s3 (12) --s4 (16) --s5 (24).
@@ -15,6 +15,7 @@
  */
 @font-face{font-family:'Archivo Narrow';font-style:normal;font-weight:400 700;font-display:swap;src:url(/fonts/archivo-narrow-latin.woff2) format('woff2')}
 @font-face{font-family:'Exo';font-style:normal;font-weight:400 700;font-display:swap;src:url(/fonts/exo-latin.woff2) format('woff2')}
+@font-face{font-family:'Unbounded';font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/unbounded-latin.woff2) format('woff2')}
 @font-face{font-family:'Mulish';font-style:normal;font-weight:400 800;font-display:swap;src:url(/fonts/mulish-latin.woff2) format('woff2')}
 :root{
   color-scheme:dark;
@@ -44,6 +45,7 @@
   --fh:'Archivo Narrow','Arial Narrow',Arial,sans-serif;
   --fu:'Exo',system-ui,-apple-system,'Segoe UI',sans-serif;
   --ft:'Mulish',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --fl:'Unbounded','Arial Black',sans-serif; /* the name only: the wordmark */
   --ease:cubic-bezier(.22,.9,.28,1); --ease-in:cubic-bezier(.6,0,.9,.4);
   --fs-xs:11.5px; --fs-sm:12.5px; --fs-md:15px; --fs-lg:16px; --fs-xl:20px; --fs-ui:13.5px; --fs-titre:32px;
   --h-sm:24px; --h:32px;
@@ -161,7 +163,7 @@ textarea.champ{height:auto;padding:var(--s2) var(--s3);line-height:1.5;resize:no
 .puces{display:flex;flex-wrap:wrap;gap:var(--s1)}
 
 .boot,.gate{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s3);padding:var(--s5);text-align:center}
-.gate h1{color:var(--txt);font:600 28px/1.1 var(--fh)}
+.gate h1{color:var(--txt);font:700 26px/1.1 var(--fl);letter-spacing:-.02em}
 .gate .elephant{color:var(--acc)}
 .gate p{max-width:420px}
 .gate .champ{width:min(380px,90vw);text-align:center}
@@ -182,7 +184,7 @@ textarea.champ{height:auto;padding:var(--s2) var(--s3);line-height:1.5;resize:no
   padding:0 var(--s4);border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;
 }
 .brand{color:var(--acc)}
-.brand .nom-pb{color:var(--txt);font:700 21px/1 var(--fh);letter-spacing:.004em}
+.brand .nom-pb{color:var(--txt);font:700 16px/1 var(--fl);letter-spacing:-.02em}
 .nom-pb b{color:var(--acc);font-weight:inherit}
 .snav{display:flex;flex-direction:column;gap:2px;padding:var(--s2)}
 .sitem{

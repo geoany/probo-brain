@@ -25,13 +25,13 @@
 /* --- The launch -------------------------------------------------------------- */
 .lancement{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;gap:16px;color:var(--acc);transition:opacity .3s var(--ease)}
 .lancement.sort{opacity:0}
-.lancement .lnom{font:700 40px/1 var(--fh);letter-spacing:.004em;color:var(--txt-strong);display:inline-block;animation:fx-wipeR .42s var(--ease) 1.25s both}
+.lancement .lnom{font:700 32px/1 var(--fl);letter-spacing:-.02em;color:var(--txt-strong);display:inline-block;animation:fx-wipeR .42s var(--ease) 1.25s both}
 .lancement .elephant path{stroke-dasharray:1 1}
 .lancement .b{animation:fx-trace .8s var(--ease) both}
 .lancement .t{animation:fx-trace .26s var(--ease) .78s both}
 .lancement .e{transform-box:fill-box;transform-origin:100% 55%;animation:fx-traceE .32s var(--ease) .9s both,fx-flap .5s var(--ease) 1.9s both}
 .lancement .eye{transform-box:fill-box;transform-origin:center;animation:fx-pop .2s var(--ease) 1.15s both}
-@media (max-width:860px){.lancement .lnom{font-size:32px}.lancement .elephant{width:68px;height:68px}}
+@media (max-width:860px){.lancement .lnom{font-size:24px}.lancement .elephant{width:68px;height:68px}}
 
 @keyframes fx-trace{0%{stroke-dashoffset:1;opacity:0}1%{opacity:1}100%{stroke-dashoffset:0;opacity:1}}
 @keyframes fx-traceE{0%{stroke-dashoffset:1;opacity:0}1%{opacity:.7}100%{stroke-dashoffset:0;opacity:.7}}
