@@ -1,0 +1,9 @@
+node_modules/
+data/
+.backup-nuit/
+web/dist/
+todo.db
+.env
+CLAUDE.local.md
+.claude/
+*.log

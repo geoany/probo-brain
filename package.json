@@ -1,0 +1,31 @@
+{
+  "name": "probo-brain",
+  "version": "1.0.0",
+  "description": "A self-hosted week planner with a memory, shared by you and your LLMs: outliner, night tidy-up, LLM assistant, markdown knowledge base, passkey vault, MCP servers.",
+  "license": "AGPL-3.0-only",
+  "author": "geoany",
+  "homepage": "https://github.com/geoany/probo-brain",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/geoany/probo-brain.git"
+  },
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "build": "cd web && npm install && npm run build",
+    "test": "node scripts/test-tidy.mjs && node scripts/e2e-gcal.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@simplewebauthn/server": "14.0.3",
+    "better-sqlite3": "^13.0.2",
+    "express": "^5.2.1",
+    "ical.js": "^2.2.1",
+    "qrcode": "1.5.4",
+    "zod": "^4.4.3"
+  }
+}

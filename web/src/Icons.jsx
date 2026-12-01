@@ -1,0 +1,86 @@
+/**
+ * A set of icons drawn in strokes, a single thickness, with no external library.
+ * They inherit the text colour (`currentColor`), so the active state is
+ * handled in CSS without an icon variant.
+ */
+const S = ({ children, size = 18, ...rest }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="none"
+    stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
+    aria-hidden="true" {...rest}>{children}</svg>
+)
+
+export const IconWeek = p => (
+  <S {...p}><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="M3 9h18M9 9v10.5M15 9v10.5" /></S>
+)
+export const IconToday = p => (
+  <S {...p}><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="M3 9h18M8 2.5v4M16 2.5v4" /><circle cx="12" cy="14.5" r="2" fill="currentColor" stroke="none" /></S>
+)
+export const IconChat = p => (
+  <S {...p}><path d="M20.5 12.5c0 3.9-3.8 7-8.5 7-1 0-2-.15-2.9-.42L4 20.5l1.5-3.4A6.6 6.6 0 0 1 3.5 12.5c0-3.9 3.8-7 8.5-7s8.5 3.1 8.5 7Z" /></S>
+)
+export const IconCalendar = p => (
+  <S {...p}><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="M3 9.5h18M8 2.5v4M16 2.5v4" /><path d="M7.5 13h2M11 13h2M14.5 13h2M7.5 16.5h2M11 16.5h2" /></S>
+)
+export const IconSearch = p => (
+  <S {...p}><circle cx="11" cy="11" r="6.5" /><path d="m20 20-3.6-3.6" /></S>
+)
+export const IconLeft = p => (<S {...p}><path d="m14.5 5-7 7 7 7" /></S>)
+export const IconRight = p => (<S {...p}><path d="m9.5 5 7 7-7 7" /></S>)
+export const IconSend = p => (<S {...p}><path d="M12 19V5M6 11l6-6 6 6" /></S>)
+export const IconPlus = p => (<S {...p}><path d="M12 5.5v13M5.5 12h13" /></S>)
+export const IconUndo = p => (<S {...p}><path d="M4 9.5h10a5 5 0 0 1 0 10h-5" /><path d="m8 5.5-4 4 4 4" /></S>)
+
+/** Side panel: the filled rectangle shows the side that collapses. */
+export const IconPanelLeft = p => (
+  <S {...p}><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="M9.5 4.5v15" /><rect x="3.8" y="5.3" width="5" height="13.4" rx="1.2" fill="currentColor" stroke="none" opacity=".45" /></S>
+)
+export const IconPanelRight = p => (
+  <S {...p}><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="M14.5 4.5v15" /><rect x="15.2" y="5.3" width="5" height="13.4" rx="1.2" fill="currentColor" stroke="none" opacity=".45" /></S>
+)
+
+export const IconSun = p => (
+  <S {...p}><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6" /></S>
+)
+export const IconMoon = p => (
+  <S {...p}><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" /></S>
+)
+/** Evening review: you go back over the day and check what is done. */
+export const IconReview = p => (
+  <S {...p}><path d="M4 6.5h9M4 12h9M4 17.5h5" /><path d="m15.5 16.2 2 2 4-4.4" /></S>
+)
+/** The streak of consecutive days. */
+export const IconFlame = p => (
+  <S {...p}><path d="M12 3s5 4.2 5 9a5 5 0 0 1-10 0c0-1.7.8-3.1 1.6-4.1.3 1 1 1.9 1.9 2.2C10.2 8 12 6 12 3Z" /></S>
+)
+export const IconCheck2 = p => (<S {...p}><path d="m4.5 12.5 5 5 10-11" /></S>)
+/* Curved arrow forwards: a line that moves on to another day. */
+export const IconReport = p => (<S {...p}><path d="M20 14.5H10a5 5 0 0 1 0-10h5" /><path d="m16.5 10.5 4 4-4 4" /></S>)
+/** Application mark: three list lines, the first one checked. */
+export const IconLogo = ({ size = 20 }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+    <rect width="24" height="24" rx="6" fill="url(#g)" />
+    <defs><linearGradient id="g" x1="0" y1="0" x2="24" y2="24">
+      <stop stopColor="#68a4f0" /><stop offset="1" stopColor="#2f6bbd" />
+    </linearGradient></defs>
+    <path d="m6 11.6 2 2 4-4.2" stroke="#0d1522" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M6 17h12" stroke="#0d1522" strokeWidth="1.9" strokeLinecap="round" opacity=".65" />
+  </svg>
+)
+
+/* The set of a line's gestures: one drawing per gesture, used identically
+   by the hover buttons, the phone bar and the pop-ups. No more
+   "×" or "+" typed on the keyboard as an icon. */
+export const IconClose = p => (<S {...p}><path d="m6.5 6.5 11 11M17.5 6.5l-11 11" /></S>)
+export const IconRedo = p => (<S {...p}><path d="M20 9.5H10a5 5 0 0 0 0 10h5" /><path d="m16 5.5 4 4-4 4" /></S>)
+export const IconClock = p => (<S {...p}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></S>)
+export const IconNote = p => (<S {...p}><path d="M5 5.5h14M5 10h14M5 14.5h9" /><path d="m15.5 19 4-4" /></S>)
+export const IconTrash = p => (<S {...p}><path d="M4.5 7h15M10 7V4.5h4V7M6.5 7l1 12.5h9l1-12.5" /></S>)
+export const IconIndent = p => (<S {...p}><path d="M4 5.5h16M10 10h10M10 14h10M4 18.5h16" /><path d="m4 9.5 3 2.5-3 2.5" /></S>)
+export const IconOutdent = p => (<S {...p}><path d="M4 5.5h16M10 10h10M10 14h10M4 18.5h16" /><path d="m7 9.5-3 2.5 3 2.5" /></S>)
+export const IconUp = p => (<S {...p}><path d="M12 19V5M6 11l6-6 6 6" /></S>)
+export const IconDown = p => (<S {...p}><path d="M12 5v14M6 13l6 6 6-6" /></S>)
+export const IconOptionnelle = p => (<S {...p}><rect x="4" y="4" width="16" height="16" rx="3" strokeDasharray="3 2.6" /></S>)
+export const IconCheckbox = p => (<S {...p}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="m8 12.5 3 3 5-6" /></S>)
+export const IconGraph = p => (
+  <S {...p}><circle cx="6" cy="17.5" r="2.6" /><circle cx="17.5" cy="18" r="2.4" /><circle cx="12.5" cy="6.5" r="2.8" /><path d="m8 15.6 3-6.6M14.6 8.7l2.2 6.9" /></S>
+)

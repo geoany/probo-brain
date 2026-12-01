@@ -1,0 +1,7 @@
+{
+  "_lire": "Banc de la recherche dans la KB. Copier ce fichier en data/kb-bench.json et y mettre des questions sur sa propre base. Chaque question porte les notes qui y repondent (attendu). Une reponse compte si la note sort en tete (top1), dans les trois premieres (top3), et combien des attendues sortent dans les cinq premieres (rappel5). Les questions marquees « plan » sont des intentions a plusieurs sujets.",
+  "questions": [
+    { "q": "comment faire une revue de la semaine", "attendu": ["savoir/revue-hebdo.md"] },
+    { "q": "je prepare le budget de la cuisine puis je choisis l'artisan", "plan": true, "attendu": ["projets/renovation/budget-cuisine.md", "savoir/choisir-un-artisan.md"] }
+  ]
+}

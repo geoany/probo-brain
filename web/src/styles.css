@@ -1,0 +1,668 @@
+/*
+ * Probo Brain's shared stylesheet (rules in DESIGN.md).
+ *
+ * ONE scale for everything, set in variables below, and nothing outside it:
+ *  - 5 text sizes: --fs-xs (11.5) --fs-sm (12.5) --fs-md (15) --fs-lg (16) --fs-xl (20),
+ *    plus --fs-ui (13.5, navigation) and --fs-titre (32, the day title);
+ *  - 3 typefaces: --fh Archivo Narrow (titles), --fu Exo (interface), --ft Mulish (text);
+ *  - 2 control heights: --h-sm (24) and --h (32), 32 and 40 on the phone;
+ *  - 4 radii, all 2 px: right angles everywhere, no round bubble;
+ *  - 5 spacings: --s1 (4) --s2 (8) --s3 (12) --s4 (16) --s5 (24).
+ * A single button family (.btn and its variants), a single tag family
+ * (.tag), a single input field (.champ), a single pop-up shell (.pop, in
+ * Pickers.jsx). A new element takes these bricks; if it needs a size that
+ * does not exist, it is the scale that gets discussed, not one more exception.
+ */
+@font-face{font-family:'Archivo Narrow';font-style:normal;font-weight:400 700;font-display:swap;src:url(/fonts/archivo-narrow-latin.woff2) format('woff2')}
+@font-face{font-family:'Exo';font-style:normal;font-weight:400 700;font-display:swap;src:url(/fonts/exo-latin.woff2) format('woff2')}
+@font-face{font-family:'Mulish';font-style:normal;font-weight:400 800;font-display:swap;src:url(/fonts/mulish-latin.woff2) format('woff2')}
+:root{
+  color-scheme:dark;
+  --bg:#0e0e11; --bg2:#0c0c0f; --panel:#121215; --card:#16161a;
+  --line:#222229; --line2:#2a2a33;
+  /* Text scale: nothing goes below --dimmer, the readability floor. */
+  --txt-strong:#ffffff; --txt:#f4f4f6; --txt2:#c8c8d0; --dim:#b4b4be; --dimmer:#a0a0aa;
+  --done:#8f8f99;
+  --acc:#68a4f0; --acc-bg:#16233a; --acc-line:#2b4a75; --on-txt:#a9cdf5; --sel-txt:#cfe2fb;
+  --warn:#e0c26e; --warn-bg:#191610; --warn-line:#4a3c1e;
+  --danger:#e07a6e; --danger-bg:#1f1312; --danger-line:#5a2b26;
+  --moved:#a9c8ee; --moved-bg:#101722; --moved-line:#2c3a52;
+  --hover:#131318; --row-hover:#15151a; --pop-hover:#1e1e24;
+  --btn-line:#26262c; --btn-line-h:#3a3a42;
+  --pop:#141418; --pop-line:#2a2a32;
+  --toast-bg:#1b1b21; --toast-line:#2c2c34;
+  --col-line:#17171b; --today-bg:#111318; --drag-bg:#141d2b;
+  --cb-line:#4a4a54; --focus-bg:#191922; --focus-ring:#1f2b3d;
+  --guide:#31313b;
+  --note-line:#24242c; --tag-line:#2b2b33;
+  --me-bg:#1b2a3f; --me-txt:#c5dcf7;
+  --input-bg:#1a1a1f; --prim-bg:#2f6bbd; --prim-off-bg:#23303f;
+  --ombre:0 16px 44px rgba(0,0,0,.5);
+  /* Design direction: progress segments, optional lines and the bonus, success, ink on the accent. */
+  --seg:#2a2a33; --opt:#c5cffc; --ok:#8fdcb9; --onacc:#0a1424;
+
+  --fh:'Archivo Narrow','Arial Narrow',Arial,sans-serif;
+  --fu:'Exo',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --ft:'Mulish',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --ease:cubic-bezier(.22,.9,.28,1); --ease-in:cubic-bezier(.6,0,.9,.4);
+  --fs-xs:11.5px; --fs-sm:12.5px; --fs-md:15px; --fs-lg:16px; --fs-xl:20px; --fs-ui:13.5px; --fs-titre:32px;
+  --h-sm:24px; --h:32px;
+  --r-sm:2px; --r:2px; --r-lg:2px; --r-pill:2px;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px;
+  --top-h:52px;
+  --side-w:200px; --chat-w:340px;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#eef2f9; --bg2:#e8edf6; --panel:#ffffff; --card:#ffffff;
+  --line:#d9e1ee; --line2:#d3dcec;
+  --txt-strong:#08142a; --txt:#0e1a30; --txt2:#36445e; --dim:#56637b; --dimmer:#647089;
+  --done:#8692a8;
+  --acc:#2563d9; --acc-bg:#e4edfc; --acc-line:#a9c7f7; --on-txt:#1c4ead; --sel-txt:#1c4ead;
+  --warn:#8a6a13; --warn-bg:#fbf4e2; --warn-line:#e6d49a;
+  --danger:#b2382c; --danger-bg:#fdecea; --danger-line:#efbcb6;
+  --moved:#26548f; --moved-bg:#e6eefb; --moved-line:#c2d6ef;
+  --hover:#e4eaf5; --row-hover:#e6ecf7; --pop-hover:#e9eef7;
+  --btn-line:#d3dcec; --btn-line-h:#aab6cc;
+  --pop:#ffffff; --pop-line:#d3dcec;
+  --toast-bg:#ffffff; --toast-line:#d3dcec;
+  --col-line:#dbe2ee; --today-bg:#f7f9fd; --drag-bg:#dde8fb;
+  --cb-line:#aab6cc; --focus-bg:#f6f8fd; --focus-ring:#c6d9f8;
+  --note-line:#d3dcec; --tag-line:#d3dcec;
+  --guide:#c9d3e3;
+  --me-bg:#dbe7fb; --me-txt:#14376e;
+  --input-bg:#f6f8fc; --prim-bg:#2563d9; --prim-off-bg:#d3dcec;
+  --ombre:0 16px 44px rgba(20,30,60,.14);
+  --seg:#d3dcec; --opt:#5a64c8; --ok:#2f9e6e; --onacc:#ffffff;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+/* Home-made scrollbars everywhere: the system ones come with their
+   arrows, their width and their grey, different on every machine. */
+*{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--line2);border-radius:var(--r-pill);border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:var(--btn-line-h);background-clip:content-box}
+::-webkit-scrollbar-button{display:none;width:0;height:0}
+::-webkit-scrollbar-corner{background:transparent}
+html,body,#root{height:100%}
+/* Mulish for what is read (the default), Exo for the interface, Archivo
+   Narrow for titles. Inline code keeps the text family, in tabular figures. */
+body{
+  background:var(--bg);color:var(--txt2);
+  font:450 var(--fs-md)/1.5 var(--ft);
+  -webkit-font-smoothing:antialiased;overscroll-behavior:none;
+}
+button,input,textarea{font:inherit;color:inherit;background:none;border:0;outline:0}
+button{cursor:pointer;display:inline-flex;align-items:center;gap:var(--s2)}
+button:disabled{cursor:default}
+svg{flex:none}
+code{font-family:inherit;font-variant-numeric:tabular-nums}
+
+/* ------------------------------ the bricks ------------------------- */
+
+/* The button. One height, one radius, one border; variants only change
+   the colour (prim, on, danger) or remove the frame (nu). `ico` makes it
+   square for a lone icon, `sm` switches it to the small height. */
+.btn{
+  height:var(--h);padding:0 var(--s3);justify-content:center;flex:none;
+  border:1px solid var(--btn-line);border-radius:var(--r);
+  color:var(--txt2);font:500 var(--fs-sm)/1 var(--fu);white-space:nowrap;
+  transition:border-color .1s,color .1s,background .1s;
+}
+.btn:hover:not(:disabled){border-color:var(--btn-line-h);color:var(--txt)}
+.btn:focus-visible{box-shadow:0 0 0 2px var(--focus-ring)}
+.btn.sm{height:var(--h-sm);padding:0 var(--s2);font-size:var(--fs-xs);border-radius:var(--r-sm);gap:var(--s1)}
+.btn.ico{width:var(--h);padding:0}
+.btn.ico.sm{width:var(--h-sm)}
+.btn.nu{border-color:transparent;color:var(--dim)}
+.btn.nu:hover:not(:disabled){border-color:transparent;background:var(--hover);color:var(--txt)}
+.btn.on{background:var(--acc-bg);border-color:var(--acc-line);color:var(--sel-txt)}
+.btn.prim{background:var(--prim-bg);border-color:var(--prim-bg);color:#fff}
+.btn.prim:hover:not(:disabled){color:#fff;filter:brightness(1.08)}
+.btn.prim:disabled{background:var(--prim-off-bg);border-color:var(--prim-off-bg);color:var(--dimmer)}
+.btn.danger{color:var(--danger);border-color:var(--danger-line)}
+.btn.danger:hover:not(:disabled){color:var(--danger);border-color:var(--danger);background:var(--danger-bg)}
+.btn.rond{border-radius:var(--r-pill)}
+.btn:disabled:not(.prim){opacity:.5}
+
+/* The tag: one size, one shape. Families only change the colour. A
+   clickable tag stays a tag (`lien`). */
+.tag{
+  display:inline-flex;align-items:center;height:20px;padding:0 var(--s2);flex:none;
+  border-radius:var(--r-pill);border:1px solid var(--tag-line);
+  color:var(--dim);font:600 var(--fs-xs)/1 var(--fu);letter-spacing:.03em;white-space:nowrap;
+}
+.tag.lien{cursor:pointer;color:var(--acc)}
+.tag.lien:hover{border-color:var(--acc)}
+.tag.warn{border-color:var(--warn-line);color:var(--warn);background:var(--warn-bg)}
+.tag.heure{border-color:var(--acc-line);color:var(--acc);background:var(--acc-bg);cursor:pointer;font-variant-numeric:tabular-nums}
+.tag.heure:hover{border-color:var(--acc)}
+
+/* The input field. */
+.champ{
+  height:var(--h);width:100%;padding:0 var(--s3);border-radius:var(--r);
+  background:var(--input-bg);border:1px solid var(--line2);color:var(--txt);font-size:var(--fs-md);
+}
+.champ::placeholder{color:var(--dimmer)}
+.champ:focus{border-color:var(--acc-line)}
+textarea.champ{height:auto;padding:var(--s2) var(--s3);line-height:1.5;resize:none}
+
+/* The segmented switch: several views of the same screen. */
+.seg{display:flex;gap:2px;padding:2px;border:1px solid var(--btn-line);border-radius:var(--r);background:var(--bg2)}
+.seg button{
+  flex:1;height:calc(var(--h) - 6px);justify-content:center;gap:var(--s1);
+  border-radius:var(--r-sm);color:var(--dim);font:500 var(--fs-sm)/1 var(--fu);
+}
+.seg button:hover{color:var(--txt)}
+.seg button.on{background:var(--acc-bg);color:var(--sel-txt)}
+
+/* A row of small buttons that wraps. */
+.puces{display:flex;flex-wrap:wrap;gap:var(--s1)}
+
+.boot,.gate{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s3);padding:var(--s5);text-align:center}
+.gate h1{color:var(--txt);font:600 28px/1.1 var(--fh)}
+.gate .elephant{color:var(--acc)}
+.gate p{max-width:420px}
+.gate .champ{width:min(380px,90vw);text-align:center}
+.boot.err{color:var(--warn)}
+.boot.err .boot-detail{color:var(--txt2);font-size:var(--fs-sm);max-width:360px}
+
+/* ------------------------------ shell ------------------------------ */
+.app{height:100%;display:flex;overflow:hidden;position:relative}
+
+.side{
+  width:var(--side-w);flex:none;background:var(--bg2);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;overflow:hidden;transition:width .14s ease;
+}
+/* The logo shares the top bar's height and rule: the two form a
+   single header band, from one edge of the screen to the other. */
+.brand{
+  height:var(--top-h);flex:none;display:flex;align-items:center;gap:var(--s2);
+  padding:0 var(--s4);border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;
+}
+.brand{color:var(--acc)}
+.brand .nom-pb{color:var(--txt);font:700 21px/1 var(--fh);letter-spacing:.004em}
+.nom-pb b{color:var(--acc);font-weight:inherit}
+.snav{display:flex;flex-direction:column;gap:2px;padding:var(--s2)}
+.sitem{
+  height:var(--h);display:flex;align-items:center;gap:var(--s3);padding:0 var(--s2);border-radius:var(--r);
+  color:var(--dim);font:500 var(--fs-ui)/1 var(--fu);width:100%;text-align:left;white-space:nowrap;
+}
+.sitem:hover{background:var(--hover);color:var(--txt)}
+.sitem .i{width:16px;display:flex;align-items:center;justify-content:center;color:var(--dim);flex:none}
+.sitem .lb{flex:1;overflow:hidden;text-overflow:ellipsis}
+/* The active entry: the blue marker on its left edge. */
+.sitem.on{background:var(--acc-bg);color:var(--txt);box-shadow:inset 2px 0 0 var(--acc)}
+.sitem.on .i{color:var(--acc)}
+.sitem .cnt{font-size:var(--fs-xs);font-weight:600;color:var(--dimmer);font-variant-numeric:tabular-nums}
+.side .navsep{align-self:stretch;height:1px;background:var(--line);margin:var(--s1) var(--s2);flex:none}
+
+.app.side-collapsed{--side-w:52px}
+.app.side-collapsed .brand{justify-content:center;padding:0}
+.app.side-collapsed .brand .nom-pb{display:none}
+.app.side-collapsed .snav{padding:var(--s2) 6px}
+.app.side-collapsed .sitem{justify-content:center;padding:0}
+.app.side-collapsed .sitem .lb,
+.app.side-collapsed .sitem .cnt{display:none}
+
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.top{
+  height:var(--top-h);display:flex;align-items:center;gap:var(--s2);
+  padding:0 var(--s3);border-bottom:1px solid var(--line);flex:none;
+}
+.nav{display:flex;gap:var(--s1)}
+.wk{color:var(--txt);font:600 20px/1.1 var(--fh);letter-spacing:.004em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-left:var(--s1);min-width:0}
+.wk-court{display:none}
+.busy{width:8px;height:8px;border-radius:0;background:var(--acc);animation:pulse 1s ease-in-out infinite;flex:none}
+@keyframes pulse{0%,100%{opacity:.3}50%{opacity:1}}
+.sp{margin-left:auto}
+
+.toast{
+  position:absolute;left:50%;bottom:var(--s5);transform:translateX(-50%);
+  background:var(--toast-bg);border:1px solid var(--toast-line);color:var(--txt);
+  padding:var(--s2) var(--s4);border-radius:var(--r);font:500 var(--fs-sm)/1.4 var(--fu);z-index:95;
+  box-shadow:var(--ombre);max-width:90%;
+}
+.horsligne{
+  position:absolute;left:50%;top:var(--s2);transform:translateX(-50%);z-index:96;
+  background:var(--warn-bg);border:1px solid var(--warn);color:var(--warn);
+  padding:var(--s2) var(--s3);border-radius:var(--r);font-size:var(--fs-sm);cursor:pointer;max-width:92%;
+  box-shadow:var(--ombre);
+}
+
+/* ------------------------------ pop-ups ---------------------------- */
+/* The shared shell (Pickers.jsx): anchored on a large screen, a sheet at
+   the bottom on the phone. Every choice pop-up goes through it. */
+.pop{
+  position:fixed;z-index:92;padding:var(--s3);display:flex;flex-direction:column;gap:var(--s3);
+  background:var(--pop);border:1px solid var(--pop-line);border-radius:var(--r-lg);box-shadow:var(--ombre);
+}
+.voile{position:fixed;inset:0;z-index:91;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
+.pop.feuille{
+  position:relative;width:100%;border-radius:var(--r-lg) var(--r-lg) 0 0;
+  padding:var(--s4) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom));max-height:85vh;overflow:auto;
+}
+.pop-tete{display:flex;align-items:center;gap:var(--s2);color:var(--txt);font:600 18px/1.1 var(--fh)}
+.pop-tete span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.cal{display:flex;flex-direction:column;gap:var(--s2);font-family:var(--fu)}
+.cal-tete{display:flex;align-items:center;justify-content:space-between}
+.cal-tete span{font-size:var(--fs-sm);color:var(--txt);text-transform:capitalize;font-weight:600}
+.cal-grille{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cal-dow{font-size:var(--fs-xs);color:var(--dimmer);text-align:center;padding-bottom:var(--s1);text-transform:uppercase}
+.cal-j{height:var(--h);justify-content:center;border-radius:var(--r);font-size:var(--fs-sm);color:var(--txt2);font-variant-numeric:tabular-nums}
+.cal-j:hover{background:var(--pop-hover);color:var(--txt-strong)}
+.cal-j.passe{color:var(--dimmer)}
+.cal-j.auj{color:var(--acc);font-weight:700}
+.cal-j.on{background:var(--acc-bg);color:var(--sel-txt);box-shadow:inset 0 0 0 1px var(--acc-line)}
+
+.choix{display:flex;flex-direction:column;gap:var(--s2)}
+.choix-lib{font:600 var(--fs-xs)/1 var(--fu);color:var(--dimmer);text-transform:uppercase;letter-spacing:.08em}
+.grille6,.grille4,.grille3{display:grid;gap:var(--s1)}
+.grille6{grid-template-columns:repeat(6,1fr)}
+.grille4{grid-template-columns:repeat(4,1fr)}
+.grille3{grid-template-columns:repeat(3,1fr)}
+.grille6 .btn,.grille4 .btn,.grille3 .btn{width:100%;font-variant-numeric:tabular-nums}
+.choix-bas{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-top:var(--s1)}
+
+/* ------------------------------ week ------------------------------- */
+/* Seven columns, a single sizing rule: the current day is enlarged, the
+   six others ALL have the same width, empty or full. No more narrow band
+   for an empty day: a week whose columns change size with their content no
+   longer reads at a glance. */
+.board{flex:1;display:flex;overflow:auto;min-height:0}
+.col{flex:1 1 0;min-width:170px;border-right:1px solid var(--col-line);display:flex;flex-direction:column;min-height:0}
+/* Today: the blue marker on top of the column. */
+.col.today{flex:1.9 1 0;min-width:300px;background:var(--today-bg);box-shadow:inset 0 2px 0 var(--acc)}
+.col:last-child{border-right:0}
+.col.dragover{background:var(--drag-bg);box-shadow:inset 0 0 0 1px var(--acc-line)}
+.colh{display:flex;align-items:baseline;gap:var(--s2);padding:var(--s3) var(--s3) var(--s2);border-bottom:1px solid var(--line);flex:none;cursor:pointer}
+.colh:hover .n{color:var(--txt-strong)}
+.colh .d{font:600 var(--fs-xs)/1 var(--fu);text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+.colh .n{font:600 22px/1 var(--fh);color:var(--txt)}
+.col.today .colh .d,.col.today .colh .n{color:var(--acc)}
+.colh .c{margin-left:auto;font:600 var(--fs-xs)/1 var(--fu);color:var(--dimmer)}
+.colbody{flex:1;overflow:auto;padding:var(--s2) var(--s1);min-height:0}
+
+/* ------------------------------ day -------------------------------- */
+/* The day's page: a blue veil at the top, which scrolls with the page. */
+.zoom{
+  flex:1;overflow:auto;padding:var(--s5) var(--s5) 96px;min-height:0;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 7%,transparent),transparent 180px) no-repeat local;
+}
+.zh{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-bottom:var(--s4);padding-bottom:var(--s3);border-bottom:1px solid var(--line)}
+.zh h2{font:600 var(--fs-titre)/1.02 var(--fh);color:var(--txt);letter-spacing:.004em}
+.zh .repere{display:block;width:74px;height:2px;background:var(--acc)}
+.zh .meta{font:500 var(--fs-sm)/1.3 var(--fu);color:var(--dim)}
+.zh .meta em{font-style:normal;color:var(--moved)}
+.zoom.dragover{box-shadow:inset 0 0 0 2px var(--acc-line)}
+
+/* ------------------------------ outliner --------------------------- */
+.outliner{display:flex;flex-direction:column}
+/* The text carries `min-width:0` and shrinks. */
+.orow{
+  position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;gap:2px var(--s2);
+  padding:3px var(--s2) 3px var(--s1);border-radius:var(--r-sm);line-height:1.5;font-size:var(--fs-md);
+  /* The blue marker, drawn as a 2 px background that runs down on hover. */
+  background-image:linear-gradient(var(--acc),var(--acc));background-repeat:no-repeat;
+  background-position:0 0;background-size:2px 0;transition:background-size .18s var(--ease);
+}
+.orow:hover{background-color:var(--row-hover);background-size:2px 100%}
+.outliner.dense .orow{gap:2px 6px;padding:3px 4px}
+
+.cb{
+  width:16px;height:16px;border:1.5px solid var(--cb-line);border-radius:var(--r-sm);flex:none;margin-top:3px;
+  cursor:pointer;position:relative;z-index:1;
+  transition:background-color .2s var(--ease),border-color .2s var(--ease);
+}
+/* A 44 px touch area laid in a transparent ::before, towards the RIGHT (the
+   text), never towards the left where the handle lives. */
+.cb::before{content:'';position:absolute;left:0;top:50%;width:44px;height:44px;transform:translateY(-50%)}
+.cb:hover{border-color:var(--acc)}
+/* The tick is always there, hidden: checking only changes its state, so it
+   draws itself on a check and never replays when a page is mounted. */
+.cb::after{
+  content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid var(--onacc);border-width:0 2px 2px 0;
+  transform:rotate(42deg) scale(.3);opacity:0;transition:transform .24s var(--ease) .1s,opacity .1s linear .1s;
+}
+.cb.on{background:var(--acc);border-color:var(--acc)}
+.cb.on::after{transform:rotate(42deg) scale(1);opacity:1}
+.cb.opt.on{background:var(--opt);border-color:var(--opt)}
+.bullet{color:var(--dimmer);flex:none;width:15px;text-align:center}
+.otext{flex:1;min-width:0}
+/* In a week column, the text keeps a minimum width and wraps under the
+   tags rather than being chopped letter by letter (measured threshold: 5ch). */
+.outliner.dense .otext{min-width:5ch}
+.oedit{
+  outline:0;overflow-wrap:break-word;color:var(--txt);border-radius:var(--r-sm);
+  /* The strike is always there, transparent: checking colours it in. */
+  text-decoration:line-through;text-decoration-color:transparent;text-decoration-thickness:1.5px;
+  transition:color .26s var(--ease) .12s,text-decoration-color .3s var(--ease) .14s;
+}
+.oedit:focus{background:var(--focus-bg);box-shadow:0 0 0 2px var(--focus-ring)}
+.oedit:empty::before{content:"…";color:var(--dimmer)}
+.orow.done .oedit{color:var(--done);text-decoration-color:currentColor}
+/* Optional line ("si j'ai le temps"): dashed checkbox, greyed text. Checked,
+   it takes back the normal rendering of a done line. */
+.cb.opt:not(.on){border-style:dashed}
+.zsec{font:600 var(--fs-xs)/1 var(--fu);text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:var(--s4) 0 var(--s2)}
+.zsec:first-child{margin-top:0}
+.orow.opt:not(.done) .oedit{color:var(--dim)}
+/* An optional line sits in a dashed frame; done, the frame turns solid violet. */
+.orow.opt{outline:1px dashed var(--line2);outline-offset:-1px}
+.orow.opt.done{outline:1px solid color-mix(in srgb,var(--opt) 55%,transparent)}
+.onote{
+  font-size:var(--fs-sm);color:var(--dim);margin-top:2px;outline:0;border-left:2px solid var(--note-line);
+  padding-left:var(--s2);overflow-wrap:break-word;
+}
+.onote:focus{background:var(--focus-bg);border-left-color:var(--acc-line);color:var(--txt2)}
+.outliner.dense .oedit:not(:focus){display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.outliner.dense .onote:not(:focus){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* The line's gestures (note, time, day), laid OVER the end of the line on
+   hover: they steal no width from the text. The background takes the
+   hovered line's colour to cleanly mask what it covers. */
+.racts{
+  position:absolute;right:2px;top:1px;display:flex;gap:2px;opacity:0;pointer-events:none;
+  background:var(--row-hover);border-radius:var(--r-sm);transition:opacity .1s;
+}
+.orow:hover .racts{opacity:1;pointer-events:auto}
+.orow.sel .racts{background:var(--acc-bg)}
+.oadd{align-self:flex-start;margin:var(--s1) 0 0 22px;color:var(--dimmer)}
+
+.orow > .tag{margin-top:2px}
+/* An appointment imported from the calendar: neutral grey, in label capitals. */
+.tag.rdv{background:var(--bg2);text-transform:uppercase;letter-spacing:.06em}
+/* In a week column on a large screen, the rollover and appointment tags
+   shrink to a dot (the detail is in the tooltip and in day view): a 40 px
+   word chopped the title next to it. */
+@media (min-width:861px){
+  .outliner.dense .tag.rdv{
+    width:8px;height:8px;padding:0;overflow:hidden;text-indent:-99px;margin-top:7px;border-radius:0;
+  }
+  .outliner.dense .tag.rdv{background:var(--dim);border-color:var(--dim)}
+}
+
+/* The handle: 17 px touch area, 9 px visible pill. `touch-action:none`
+   is mandatory, otherwise the finger scrolls instead of taking the line. */
+.grip{position:relative;width:17px;align-self:stretch;min-height:21px;flex:none;cursor:grab;touch-action:none}
+.grip::before{content:"";position:absolute;left:4px;top:3px;bottom:3px;width:9px;border-radius:var(--r-pill);background:var(--line2)}
+.grip::after{
+  content:"";position:absolute;left:8.5px;top:50%;width:3.5px;height:3.5px;
+  margin-left:-1.75px;margin-top:-1.75px;border-radius:0;background:var(--bg);
+}
+.grip:hover::before,.orow:hover .grip::before{background:var(--cb-line)}
+.grip:active{cursor:grabbing}
+.orow.sel .grip::before{background:var(--acc)}
+/* A Google appointment's fixed marker: it cannot be grabbed. */
+.grip.fixe{cursor:default;touch-action:auto}
+.grip.fixe::before{left:6.5px;width:4px;border-radius:2px;background:var(--guide)}
+.grip.fixe::after{display:none}
+.grip.fixe:hover::before,.orow:hover .grip.fixe::before{background:var(--guide)}
+
+/* Indent guides: one guide per parent level, under the parent's handle. */
+.orow::before{
+  content:"";position:absolute;left:8px;top:0;bottom:0;pointer-events:none;
+  width:calc(var(--prof,0) * 22px);
+  background:repeating-linear-gradient(to right,var(--guide) 0 1px,transparent 1px 22px);
+}
+.outliner.dense .orow::before{
+  width:calc(var(--prof,0) * 12px);
+  background:repeating-linear-gradient(to right,var(--guide) 0 1px,transparent 1px 12px);
+}
+
+/* Collapse chevron: its place is always reserved to align the texts. */
+.fold{
+  width:15px;height:21px;flex:none;color:var(--dimmer);font-size:var(--fs-xs);line-height:1;
+  justify-content:center;padding:0;border-radius:var(--r-sm);
+}
+.fold:hover{color:var(--acc);background:var(--pop-hover)}
+.fold.on{color:var(--acc)}
+.fold.empty{pointer-events:none}
+/* In a week column, the chevron's place is only reserved where there is
+   one: 17 px more text on every line without sub-tasks. */
+.outliner.dense .fold.empty{display:none}
+
+.orow.sel{background:var(--acc-bg);box-shadow:inset 2px 0 0 var(--acc)}
+.orow.sel .oedit{color:var(--sel-txt)}
+.orow.drop-before{box-shadow:inset 0 2px 0 var(--acc)}
+.orow.drop-after{box-shadow:inset 0 -2px 0 var(--acc)}
+.orow.drop-child{background:var(--drag-bg);box-shadow:inset 18px 0 0 -14px var(--acc)}
+.orow.drop-child::after{content:"sous-tâche";position:absolute;right:var(--s2);font:600 var(--fs-xs)/1.8 var(--fu);color:var(--acc);pointer-events:none}
+
+.oedit a{color:var(--acc);text-decoration:none;border-bottom:1px solid var(--acc-line)}
+.oedit a:hover{border-bottom-color:var(--acc)}
+.oedit code{background:var(--input-bg);border-radius:var(--r-sm);padding:1px var(--s1);font-size:.92em}
+.oedit strong{color:var(--txt-strong);font-weight:650}
+.oedit s{color:var(--dimmer)}
+.mdh{color:var(--txt-strong);font-weight:650}
+.mdh1{font-size:var(--fs-lg)}
+.mdh2{font-size:var(--fs-lg)}
+.mdtag{color:var(--acc)}
+
+/* The ghost follows the finger during a move. */
+.ghost{
+  position:fixed;left:var(--gx);top:var(--gy);z-index:90;pointer-events:none;transform:translate(14px,-50%);
+  max-width:240px;padding:var(--s2) var(--s3);border-radius:var(--r);font-size:var(--fs-sm);box-shadow:inset 2px 0 0 var(--acc),var(--ombre);
+  background:var(--acc-bg);border:1px solid var(--acc-line);color:var(--sel-txt);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:var(--ombre);
+}
+body.dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
+/* The day rail, during a move in day view. */
+.dayrail{
+  position:fixed;left:50%;bottom:var(--s5);transform:translateX(-50%);z-index:85;
+  display:flex;gap:var(--s1);padding:var(--s2);border-radius:var(--r-lg);
+  background:var(--pop);border:1px solid var(--pop-line);box-shadow:var(--ombre);
+}
+.drday{width:48px;height:48px;border-radius:var(--r);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--dim)}
+.drday .dl{font:600 var(--fs-xs)/1 var(--fu);text-transform:uppercase;letter-spacing:.06em}
+.drday .dn{font:600 20px/1.1 var(--fh);color:var(--txt)}
+.drday.today .dl,.drday.today .dn{color:var(--acc)}
+.drday.on{background:var(--acc)}
+.drday.on .dl,.drday.on .dn{color:#fff}
+.drday.hors{margin-left:var(--s1);box-shadow:-5px 0 0 -4px var(--pop-line);width:56px}
+.drday.hors .dn{font-size:var(--fs-sm);color:var(--dim)}
+.drday.hors.on .dn{color:#fff}
+
+/* The multi-selection bar. */
+.selbar{
+  position:absolute;left:50%;bottom:var(--s4);transform:translateX(-50%);z-index:50;
+  display:flex;align-items:center;gap:2px;white-space:nowrap;
+  background:var(--toast-bg);border:1px solid var(--acc-line);border-radius:var(--r-lg);
+  padding:var(--s1) var(--s2);box-shadow:var(--ombre);
+}
+.selbar .selnb{font:600 var(--fs-xs)/1 var(--fu);color:var(--txt2);padding:0 var(--s2)}
+.selbar .btn{color:var(--acc)}
+.selbar .sep,.barreligne .sep{width:1px;align-self:stretch;background:var(--toast-line);flex:none;margin:var(--s1) 2px}
+
+/* The action bar for a line, on the phone (BarreLigne in App.jsx). */
+.barreligne{display:none}
+
+/* ------------------------------ chat ------------------------------- */
+.chatw{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);min-width:0}
+.chatw-bar{
+  display:flex;align-items:center;gap:var(--s2);flex:none;cursor:grab;height:var(--h);
+  padding:0 var(--s2);border-bottom:1px solid var(--line);background:var(--bg2);
+  touch-action:none;user-select:none;-webkit-user-select:none;
+}
+.chatw-bar:active{cursor:grabbing}
+.chatw-grip{display:grid;grid-template-columns:repeat(3,3px);gap:2px;flex:none}
+.chatw-grip i{width:3px;height:3px;border-radius:1px;background:var(--guide)}
+.chatw-bar:hover .chatw-grip i{background:var(--dimmer)}
+.chatw-close{margin-left:auto}
+.chatw-dock{width:var(--chat-w);flex:none}
+.chatw-dock .chat{flex:1}
+.chatw-left{border-right:1px solid var(--line)}
+.chatw-right{border-left:1px solid var(--line)}
+.chatw-bottom{
+  position:absolute;left:var(--s2);right:var(--s2);bottom:var(--s2);height:min(46vh,420px);
+  z-index:56;border-radius:var(--r-lg);box-shadow:var(--ombre);overflow:hidden;
+}
+.chatw-bottom .chat{flex:1}
+.chatw-free{position:absolute;z-index:56;border-radius:var(--r-lg);overflow:hidden;box-shadow:var(--ombre);border-color:var(--pop-line)}
+.chatw-free .chat{flex:1}
+.chatw-free.vise-left{box-shadow:-3px 0 0 0 var(--acc),var(--ombre)}
+.chatw-free.vise-right{box-shadow:3px 0 0 0 var(--acc),var(--ombre)}
+.chatw-free.vise-bottom{box-shadow:0 3px 0 0 var(--acc),var(--ombre)}
+.chatw-resize{
+  position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;touch-action:none;
+  background:repeating-linear-gradient(135deg,var(--guide) 0 1px,transparent 1px 4px);
+}
+.chatw-resize:hover{background:repeating-linear-gradient(135deg,var(--dimmer) 0 1px,transparent 1px 4px)}
+
+.chat{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+.chead{position:relative;height:var(--top-h);padding:0 var(--s3);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:var(--s2);flex:none}
+.chatw .chead{height:auto;padding:var(--s2) var(--s3)}
+.av{display:flex;color:var(--acc)}
+.cthread{
+  flex:1;min-width:0;display:flex;align-items:center;gap:var(--s1);color:var(--txt);
+  font:600 18px/1.1 var(--fh);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.cthread .caret{color:var(--dimmer);display:flex}
+.cthread:hover{color:var(--acc)}
+.threads{
+  position:absolute;top:100%;left:var(--s2);right:var(--s2);z-index:60;max-height:60vh;overflow:auto;
+  background:var(--pop);border:1px solid var(--pop-line);border-radius:var(--r-lg);padding:var(--s1);box-shadow:var(--ombre);
+}
+.thread{width:100%;height:var(--h);display:flex;align-items:center;gap:var(--s2);padding:0 var(--s2);border-radius:var(--r);font:500 var(--fs-sm)/1 var(--fu);color:var(--txt2);text-align:left}
+.thread:hover{background:var(--pop-hover);color:var(--txt)}
+.thread.on{background:var(--acc-bg);color:var(--sel-txt)}
+.thread .ti{display:flex;color:var(--dimmer);flex:none}
+.thread .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thread .tn{color:var(--dimmer);font-size:var(--fs-xs);flex:none}
+.thread .tx{color:var(--dimmer);display:flex;padding:var(--s1);border-radius:var(--r-sm);flex:none}
+.thread .tx:hover{color:var(--danger)}
+.tempty{padding:var(--s2);font-size:var(--fs-sm);color:var(--dimmer)}
+.msgs{flex:1;overflow:auto;padding:var(--s3);display:flex;flex-direction:column;gap:var(--s3);min-height:0}
+.chint{font-size:var(--fs-sm);color:var(--dimmer);line-height:1.6}
+.m{font-size:var(--fs-md);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.m.me{align-self:flex-end;background:var(--me-bg);color:var(--me-txt);padding:var(--s2) var(--s3);border-radius:var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg);max-width:88%}
+.m.me.attente{opacity:.5;background:transparent;border:1px dashed var(--acc-line);color:var(--dim)}
+/* The assistant speaks from behind the blue marker. */
+.m.ai{color:var(--txt);border-left:2px solid var(--acc);padding-left:var(--s3)}
+.m.ai.pending{color:var(--dimmer);min-height:24px;display:flex;align-items:center}
+.chat.full .mwrap,.chat.full .chint,.chat.full .steps,.chat.full .learned{width:100%;max-width:min(78ch,100%);align-self:center}
+.chat.full .cin{width:100%;max-width:min(78ch,100%);margin:0 auto;border-top:0;position:relative}
+.chat.full .cin::before{content:"";position:absolute;top:0;left:0;right:0;height:1px;background:var(--line);transform:translateY(-9px)}
+.m.md{white-space:normal}
+.m.md p{margin:0 0 var(--s2)}
+.m.md p:last-child{margin-bottom:0}
+.m.md ul,.m.md ol{margin:0 0 var(--s2);padding-left:18px}
+.m.md ul:last-child,.m.md ol:last-child{margin-bottom:0}
+.m.md li{margin:1px 0}
+.m.md li::marker{color:var(--dimmer)}
+.m.md strong{color:var(--txt-strong);font-weight:600}
+.m.md code{background:var(--input-bg);border-radius:var(--r-sm);padding:1px var(--s1);font-size:.92em}
+.m.md pre{background:var(--input-bg);border:1px solid var(--line2);border-radius:var(--r);padding:var(--s2) var(--s3);margin:0 0 var(--s2);overflow-x:auto}
+.m.md pre code{background:none;padding:0;font-size:var(--fs-sm);line-height:1.5}
+.m.md a{color:var(--acc);text-decoration:none;border-bottom:1px solid var(--acc-line)}
+.m.md .mdh{display:block;color:var(--txt-strong);font-weight:600;margin:2px 0 var(--s1)}
+
+.cin{border-top:1px solid var(--line);padding:var(--s2) var(--s3);display:flex;gap:var(--s2);align-items:flex-end;flex:none;min-width:0}
+/* The height follows the text up to a cap (driven from JavaScript). */
+.cin textarea{
+  flex:1;min-width:0;min-height:var(--h);background:var(--input-bg);border-radius:var(--r-lg);
+  padding:5px var(--s3);font-size:var(--fs-md);resize:none;overflow-y:hidden;color:var(--txt);line-height:1.5;
+}
+.cerr{color:var(--warn);font-size:var(--fs-sm);padding:0 var(--s3) var(--s2);cursor:pointer}
+
+.mwrap{display:flex;flex-direction:column;gap:var(--s2)}
+.mwrap.me{align-items:flex-end}
+.steps{display:flex;flex-direction:column;gap:3px;border-left:2px solid var(--line2);padding:2px 0 2px var(--s2)}
+.steps.live{border-left-color:var(--acc)}
+.step{display:flex;align-items:center;gap:var(--s2);font:500 var(--fs-xs)/1.3 var(--fu);color:var(--dim)}
+.step .dot{width:6px;height:6px;border-radius:0;background:var(--dimmer);flex:none}
+.step.running .dot{background:var(--acc);animation:pulse 1s infinite}
+.step.done .dot{background:var(--acc)}
+.step.error .dot{background:var(--warn)}
+.step .lb{color:var(--txt2)}
+.step .ar{color:var(--dimmer);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.step .ms{margin-left:auto;color:var(--dimmer);flex:none}
+.learned{font-size:var(--fs-xs);color:var(--moved);background:var(--moved-bg);border:1px solid var(--moved-line);border-radius:var(--r);padding:var(--s1) var(--s2)}
+
+.bottomnav{display:none}
+
+/* --------------------------------------------------------------- */
+/* Half screen 16:9 (861 to 1279 px)                               */
+/* --------------------------------------------------------------- */
+@media (max-width:1279px) and (min-width:861px){
+  .app{--side-w:52px}
+  .brand{justify-content:center;padding:0}
+  .brand .nom-pb{display:none}
+  .snav{padding:var(--s2) 6px}
+  .sitem{justify-content:center;padding:0}
+  .sitem .lb,.sitem .cnt{display:none}
+  .col{min-width:150px}
+  .col.today{flex:1.6 1 0;min-width:260px}
+  .chatw-dock{position:absolute;top:0;bottom:0;z-index:40;width:min(360px,58vw);box-shadow:var(--ombre)}
+  .chatw-left{left:0;right:auto;border-left:0}
+  .chatw-right{right:0;left:auto;border-right:0}
+  .chatw-bottom{height:min(52vh,460px)}
+}
+
+/* ------------------------------ phone ------------------------------ */
+/* With a finger, the scale goes up one step: 16 px text (below that, iOS zooms
+   into the field on focus), 40 px controls. The variables change, the
+   rules stay the same. */
+@media (max-width:860px){
+  :root{--fs-xs:12px;--fs-sm:13px;--fs-md:16px;--fs-lg:18px;--fs-xl:22px;--fs-ui:14px;--fs-titre:28px;--h:40px;--h-sm:32px;--top-h:52px}
+  .app{flex-direction:column}
+  .side{display:none}
+  .chatw{display:none}
+  .only-wide{display:none}
+  .main{flex:1;min-height:0}
+  .top{padding:0 var(--s2)}
+  .board{overflow-x:auto;scroll-snap-type:x mandatory}
+  .col,.col.today{flex:0 0 86vw;min-width:86vw;scroll-snap-align:center}
+  .zoom{padding:var(--s3) var(--s4) 120px}
+  .zh{margin-bottom:var(--s2)}
+  /* The day title lives in the page (28 px); the top bar keeps only its arrows. */
+  .app.view-day .wk{visibility:hidden}
+  .orow,.outliner.dense .orow{padding:7px 4px;gap:3px 10px}
+  .cb{width:18px;height:18px;margin-top:3px}
+  .cb::after{left:5px;top:1.5px;width:5px;height:9px}
+  /* Without hover, a line's gestures go through the bottom bar. */
+  .racts{display:none}
+  .fold{width:24px;height:26px;margin-top:-2px}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+  .chat.full{height:100%}
+  .app.view-chat .top{display:none}
+  .chat.full .chead .av{display:none}
+  .selbar{
+    left:var(--s2);right:var(--s2);transform:none;flex-wrap:wrap;justify-content:center;
+    bottom:calc(76px + env(safe-area-inset-bottom));white-space:normal;
+  }
+  .selbar .sep{display:none}
+  .nav .btn{position:relative}
+  .nav .btn::before{
+    content:'';position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%);
+  }
+  .bottomnav{
+    display:flex;flex:none;background:var(--bg2);border-top:1px solid var(--line);
+    padding:var(--s2) 0 calc(var(--s2) + env(safe-area-inset-bottom));
+  }
+  .bottomnav button{
+    flex:1;min-width:0;font-size:var(--fs-xs);color:var(--dimmer);flex-direction:column;gap:3px;
+    justify-content:center;padding:0 2px;
+  }
+  .bottomnav button > :last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bottomnav button{font-family:var(--fu);font-weight:500}
+  .bottomnav button.on{color:var(--acc);box-shadow:inset 0 2px 0 var(--acc)}
+  .bottomnav .navsep{flex:none;width:1px;background:var(--line);margin:3px 0}
+  /* While typing in a line, the action bar replaces the navigation
+     bar, stuck to the virtual keyboard. */
+  .app.edite .bottomnav{display:none}
+  .barreligne{
+    position:fixed;left:0;right:0;z-index:80;display:flex;align-items:center;gap:0;
+    overflow-x:auto;padding:var(--s1) var(--s1) calc(var(--s1) + env(safe-area-inset-bottom));
+    background:var(--bg2);border-top:1px solid var(--line);
+  }
+  .barreligne .btn{flex:1 1 0;width:auto;min-width:0;color:var(--txt2)}
+  .barreligne .sep{margin:var(--s2) 0}
+  .wk-long{display:none}
+  .wk-court{display:inline}
+  .dayrail{bottom:calc(var(--s4) + env(safe-area-inset-bottom));padding:var(--s1);gap:2px}
+  .drday{width:40px}
+  .drday.hors{width:48px}
+}
