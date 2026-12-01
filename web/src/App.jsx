@@ -381,7 +381,7 @@ export default function App () {
     const sens = prev.view !== view
       ? (PAGES.indexOf(view) >= PAGES.indexOf(prev.view) ? 1 : -1)
       : (cursor >= prev.cursor ? 1 : -1)
-    fx.jouer(pageRef.current, sens, view === 'week' ? '.col' : '.zh, .zsec, .orow, .oadd')
+    fx.jouer(pageRef.current, sens, view === 'week' ? '.col' : '.zh h2, .zh .meta, .zh .prog, .zsec, .orow, .oadd')
     if (view === 'day') fx.repere(pageRef.current?.querySelector('.repere'), sens)
   }, [view, cursor])
 

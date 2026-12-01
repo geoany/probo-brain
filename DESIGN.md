@@ -81,7 +81,10 @@ gesture bar (`.barreligne`) replaces the navigation while editing.
 
 A movement says something (who wrote, where a line goes, what is done) and never
 decorates. It plays once, about a third of a second while working, and is
-skipped entirely when the system asks for reduced motion. The state is always
+skipped entirely when the system asks for reduced motion. It has no limit of
+count: a cascade is spread over a fixed time, so a page of three hundred lines
+enters as smoothly as a page of three. Only the writing travels: the ground of
+the page (its veil, its rules) never moves. The state is always
 final before the animation starts: motion never delays a gesture.
 
 | Moment | What moves |

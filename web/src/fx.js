@@ -11,7 +11,16 @@
  * animation short the moment anything else on the screen changes.
  *
  * Everything is skipped when the system asks for reduced motion.
+ *
+ * No arbitrary limit, anywhere: every animation works for any number of items.
+ * A cascade is spread over a fixed time (the more lines, the shorter the step
+ * between two of them), it is never cut at a count. A page of three lines and a
+ * page of three hundred move the same way.
  */
+
+/** The step between two items of a cascade: `max` ms at most, and the whole
+    cascade fits in `total` ms however many items there are. */
+const pas = (n, max, total) => Math.min(max, total / Math.max(1, n))
 
 export const EASE = 'cubic-bezier(.22,.9,.28,1)'
 export const EASE_IN = 'cubic-bezier(.6,0,.9,.4)'
@@ -179,24 +188,27 @@ export function versADefinir (fantome, depart, cible) {
     go, with the blue marker running along their edge. No text unrolling. */
 export function deplier (lignes) {
   if (reduit() || !lignes.length) return
+  const step = pas(lignes.length, 28, 260)
   lignes.forEach((l, i) => {
     l.animate([
       { clipPath: 'inset(0 0 100% 0)', transform: 'translateY(-6px)', opacity: 0 },
       { clipPath: 'inset(0 0 0 0)', transform: 'none', opacity: 1 }
-    ], { duration: 300, delay: Math.min(i, 8) * 28, easing: EASE, fill: 'backwards' })
+    ], { duration: 300, delay: i * step, easing: EASE, fill: 'backwards' })
     l.animate([
       { boxShadow: 'inset 2px 0 0 var(--acc)' },
       { boxShadow: 'inset 2px 0 0 var(--acc)', offset: 0.7 },
       { boxShadow: 'inset 2px 0 0 transparent' }
-    ], { duration: 700, delay: Math.min(i, 8) * 28 })
+    ], { duration: 700, delay: i * step })
   })
 }
 
 /* ------------------------------------------------------------------------
  * Changing day or view.
  *
- * The old page leaves by the left, swept; the lines of the new one come in
- * from the right, one after the other (going back in time mirrors it). React
+ * The old page's TEXT leaves by the left, swept; the lines of the new one come
+ * in from the right, one after the other (going back in time mirrors it). The
+ * ground never moves: the background and the rules of the page stay put, only
+ * what is written travels. React
  * has already replaced the old page when we learn about the change, so the
  * old page is captured as a clone just BEFORE the state changes (`capturer`),
  * then laid over the new one and animated out (`jouer`).
@@ -211,6 +223,10 @@ export function capturer (zone) {
   clone.removeAttribute('data-day')
   clone.querySelectorAll('[data-day],[data-id]').forEach(n => { n.removeAttribute('data-day'); n.removeAttribute('data-id') })
   clone.querySelectorAll('[contenteditable]').forEach(n => n.removeAttribute('contenteditable'))
+  // Only the writing leaves: the clone carries no ground and no rule of its own,
+  // the new page's stay in place underneath.
+  clone.style.background = 'none'
+  clone.querySelectorAll('.zh').forEach(n => { n.style.borderBottomColor = 'transparent' })
   capture = { clone, rect: r, scrollTop: zone.scrollTop }
 }
 
@@ -236,13 +252,14 @@ export function jouer (zone, sens = 1, lignes = '.orow') {
         : { opacity: 0, transform: 'translateX(16px)', clipPath: 'inset(0 0 0 100%)' }
     ], { duration: 260, easing: EASE_IN, fill: 'forwards' }).onfinish = () => c.remove()
   }
-  const items = [...zone.querySelectorAll(lignes)].slice(0, 14)
+  const items = [...zone.querySelectorAll(lignes)]
+  const step = pas(items.length, lignes === '.col' ? 42 : 70, 560)
   items.forEach((el, i) => el.animate([
     sens > 0
       ? { opacity: 0, transform: 'translateX(16px)', clipPath: 'inset(0 0 0 100%)' }
       : { opacity: 0, transform: 'translateX(-16px)', clipPath: 'inset(0 100% 0 0)' },
     { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0 0)' }
-  ], { duration: 340, delay: (cap ? 200 : 60) + i * 70 * (lignes === '.orow' ? 1 : 0.6), easing: EASE, fill: 'backwards' }))
+  ], { duration: 340, delay: (cap ? 200 : 60) + i * step, easing: EASE, fill: 'backwards' }))
 }
 
 /** The blue marker under the day title slides in from the side it comes from. */
