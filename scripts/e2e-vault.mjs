@@ -110,6 +110,8 @@ const fieldLabel = (label, valeur) => js(`(() => {
   const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
   Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(valeur)})
   el.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
+const rowExists = name => `[...document.querySelectorAll('.cofitem b')].some(b => b.textContent === ${JSON.stringify(name)}) && !document.querySelector('.cofedit')`
+const openRow = name => js(`(() => { const r = [...document.querySelectorAll('.cofitem')].find(x => x.querySelector('b')?.textContent === ${JSON.stringify(name)}); if (!r) throw new Error('ligne absente : ${name}'); r.click(); return true })()`)
 const labelText = () => js('document.querySelector(".cof")?.innerText || ""')
 async function capture (shotName, size = 1280) {
   await send('Emulation.setDeviceMetricsOverride', { width: size, height: size < 600 ? 860 : 860, deviceScaleFactor: 1, mobile: size < 600 })
@@ -139,6 +141,8 @@ try {
 
   await send('Page.navigate', { url: `${ORIGIN}/?t=jeton-test` })
   await waitFor('!!document.querySelector("[title^=\\"Les mots de passe\\"]")', 'la barre laterale')
+  // The launch animation (about two seconds) would cover the first captures.
+  await waitFor('!document.querySelector(".lancement")', 'la fin du lancement', 6000)
   await clickTitle('Les mots de passe')
 
   /* 1. setup */
@@ -161,16 +165,16 @@ try {
   ok(domains.every(([u, d]) => domaineDe(u) === d), 'domaine permis tiré de l\'URL', domains.filter(([u, d]) => domaineDe(u) !== d).map(([u]) => `${u} -> ${domaineDe(u)}`).join(', '))
 
   /* 2. one account */
-  await clickTitle('Nouvel élément')
+  await clickTitle('Nouveau compte')
   await fieldLabel('Nom', 'Echo libre')
   await fieldLabel('URL', 'httpbin.org')
   await fieldLabel('Identifiant', 'user@test')
   await fieldLabel('Mot de passe', FREE_PASSWORD)
   await capture('3-fiche-edition', 1280)
   await click('Enregistrer')
-  await waitFor('document.querySelector(".cofiche h2")?.textContent === "Echo libre" && !document.querySelector(".cofiche input")', 'la fiche enregistree')
-  await capture('4-fiche', 1280)
-  await capture('4-fiche-tel', 400)
+  await waitFor(rowExists('Echo libre'), 'le compte dans la liste')
+  await capture('4-liste', 1280)
+  await capture('4-liste-tel', 400)
   const dump = JSON.stringify(cdb.prepare('SELECT * FROM elements').all())
   ok(!dump.includes(FREE_PASSWORD) && !dump.includes('user@test') && !dump.includes('httpbin'), 'en base : rien en clair dans elements')
   const serverCopy = readSetting('cle_serveur')
@@ -185,7 +189,10 @@ try {
   ok((await iconStatus('127.0.0.1.nip.io')).startsWith('404'), 'favicon : une adresse interne est refusée')
   const noSession = await fetch(`${ORIGIN}/api/coffre/icone/github.com`, { headers: { authorization: 'Bearer jeton-test' } }).then(r => r.status)
   ok(noSession === 401, 'favicon : rien sans le coffre ouvert')
-  await waitFor('!!document.querySelector(".cofiche .cofav img")', 'l\'icone dans la fiche')
+  await waitFor('!!document.querySelector(".cofitem .cofav img")', 'l\'icone dans la liste')
+  await js('document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true }))')
+  ok(await js('document.activeElement?.closest(".coffind") !== null'), 'la touche / met le curseur dans la recherche')
+  await js('document.activeElement.blur()')
 
   /* 3. coffre_http */
   let r = await agent(GROK, '/http', { url: 'https://httpbin.org/anything?x={{coffre:echo-libre.mdp}}', en_tetes: { 'X-Secret': '{{coffre:echo-libre.mdp}}' } })
@@ -234,12 +241,12 @@ try {
   ok(!viaMcp.result?.isError && !JSON.stringify(viaMcp).includes(FREE_PASSWORD), 'coffre_http par MCP, masqué')
 
   /* 6. a second account: every agent uses it at once */
-  await clickTitle('Nouvel élément')
+  await clickTitle('Nouveau compte')
   await fieldLabel('Nom', 'Echo deux')
   await fieldLabel('URL', 'https://httpbin.org/login')
   await fieldLabel('Mot de passe', SECOND_PASSWORD)
   await click('Enregistrer')
-  await waitFor('document.querySelector(".cofiche h2")?.textContent === "Echo deux" && !document.querySelector(".cofiche input")', 'le second compte')
+  await waitFor(rowExists('Echo deux'), 'le second compte')
   for (const [who, tok] of [['grok', GROK], ['claude', CLAUDE]]) {
     r = await agent(tok, '/http', { url: 'https://httpbin.org/anything', en_tetes: { 'X-S': '{{coffre:echo-deux.mdp}}' } })
     ok(r.statut === 200 && r.j.statut === 200 && !JSON.stringify(r.j).includes(SECOND_PASSWORD), `${who} s'en sert sans demander, masqué`)
@@ -248,6 +255,25 @@ try {
   ok(r.statut === 400 && /coffre_lister/.test(r.j.error), 'compte inconnu : refusé')
   const wrongKey = await js(`fetch('/api/coffre/cle-serveur', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json', authorization: 'Bearer jeton-test' }, body: JSON.stringify({ cle: 'A'.repeat(43) }) }).then(r => r.status)`)
   ok(wrongKey === 400 && readSetting('cle_serveur') === serverCopy, 'une mauvaise clé du coffre est refusée')
+
+  /* 6 bis. edit from the row, delete in two steps */
+  await openRow('Echo deux')
+  await waitFor('!!document.querySelector(".cofedit")', 'la fenetre de modification')
+  await capture('5-modifier', 1280)
+  await fieldLabel('Identifiant', 'deux@test')
+  await click('Enregistrer')
+  await waitFor(`${rowExists('Echo deux')} && document.querySelector('.cof').innerText.includes('deux@test')`, 'la modification')
+  ok(comptes().find(x => x.slug === 'echo-deux')?.champs.identifiant === 'deux@test', 'modifié depuis la ligne, les agents voient la nouvelle valeur')
+  await clickTitle('Nouveau compte')
+  await fieldLabel('Nom', 'Jetable')
+  await click('Enregistrer')
+  await waitFor(rowExists('Jetable'), 'le compte jetable')
+  await openRow('Jetable')
+  await waitFor('!!document.querySelector(".cofedit")', 'la fenetre du jetable')
+  await click('Supprimer')
+  await click('Supprimer pour de bon')
+  await waitFor('!document.querySelector(".cofedit") && document.querySelectorAll(".cofitem").length === 2', 'la suppression')
+  ok(!comptes().some(x => x.slug === 'jetable'), 'supprimé en deux temps')
 
   /* 7. close, reopen with the passkey */
   await click('Fermer')

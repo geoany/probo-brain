@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  IconClose, IconCadenas, IconCopie, IconOeil, IconDe, IconSearch, IconRetour, IconPlus
+  IconCadenas, IconCopie, IconOeil, IconDe, IconSearch, IconPlus, IconOuvrir, IconModifier
 } from './Icons.jsx'
+import { Pop } from './Pickers.jsx'
+import { onde, deplier } from './fx.js'
 import {
   webauthnDispo, creerPasskey, toucher, authSecours, ouvrirSecours,
   scellerElement, motDePasse,
   paireAjout, codeAjout, envelopperPourAppareil, ouvrirDepuisTelephone
 } from './vault-crypto.js'
-import { c, useCoffre, empty, fourFields, hostOf, when, deviceName, passkeyError } from './vault-state.jsx'
+import { c, useCoffre, empty, fourFields, hostOf, deviceName, passkeyError } from './vault-state.jsx'
 import './vault.css'
 
 /**
@@ -95,12 +97,8 @@ export default function Coffre ({ visible, onToast, onReglages }) {
 
   return (
     <div className="cof">
-      <div className="cofbarre">
-        <span className="cofesp" />
-        <button className="btn sm" onClick={lock} title="Refermer le coffre"><IconCadenas size={14} />Fermer</button>
-      </div>
       <AjoutsEnAttente vk={vk} onToast={onToast} />
-      <Liste elements={elements} vk={vk} onChange={load} onToast={onToast} />
+      <Liste elements={elements} vk={vk} onChange={load} onToast={onToast} onReglages={onReglages} onFermer={lock} />
     </div>
   )
 }
@@ -390,137 +388,204 @@ function SaisieSecours ({ intro, onCle, onAnnuler, session }) {
 
 /* ------------------------------ the list ------------------------------ */
 
-function Liste ({ elements, vk, onChange, onToast }) {
-  const [q, setQ] = useState('')
-  const [chosen, setChosen] = useState(null)        // id, or 'neuf' (new)
-  const filtered = useMemo(() => {
-    const m = q.trim().toLowerCase()
-    return elements
-      .filter(e => !m || [e.titre, e.site, e.identifiant].some(x => String(x || '').toLowerCase().includes(m)))
-      .sort((a, b) => (a.titre || a.site).localeCompare(b.titre || b.site))
-  }, [elements, q])
-  const el = chosen === 'neuf' ? { ...empty } : elements.find(e => e.id === chosen)
-
-  return (
-    <div className={`cofliste${el ? ' detail' : ''}`}>
-      <div className="cofcol">
-        <div className="coffind">
-          <IconSearch size={14} />
-          <input placeholder={`Chercher dans ${elements.length} élément${elements.length > 1 ? 's' : ''}`} value={q} onChange={e => setQ(e.target.value)} />
-          <button className="btn ico sm nu" onClick={() => setChosen('neuf')} title="Nouvel élément"><IconPlus size={14} /></button>
-        </div>
-        <div className="cofitems">
-          {filtered.map(e => (
-            <button key={e.id} className={`cofitem${chosen === e.id ? ' on' : ''}`} onClick={() => setChosen(e.id)}>
-              <Favicon site={e.site} nom={e.titre} />
-              <span className="coftx"><b>{e.titre || e.site || 'Sans nom'}</b><small>{e.identifiant || hostOf(e.site)}</small></span>
-            </button>
-          ))}
-          {!elements.length ? <p className="cofdim cofpad">Le coffre est vide. Importe ton export Passky dans Réglages, ou ajoute un compte avec +.</p> : null}
-        </div>
-      </div>
-      <div className="cofdetail">
-        {el
-          ? <Fiche key={chosen} el={el} vk={vk} onToast={onToast} onFermer={() => setChosen(null)}
-              onEnregistre={async id => { await onChange(); setChosen(id) }}
-              onSupprime={async () => { await onChange(); setChosen(null) }} />
-          : <p className="cofdim cofpad only-wide">Choisis un élément.</p>}
-      </div>
-    </div>
-  )
+const domainOf = site => {
+  const h = hostOf(site)
+  return h ? h.split('.').slice(-2).join('.') : ''
+}
+const urlOf = site => /^https?:\/\//i.test(site) ? site : `https://${site}`
+const usePhone = () => {
+  const q = '(max-width: 860px)'
+  const [phone, setPhone] = useState(() => window.matchMedia(q).matches)
+  useEffect(() => {
+    const m = window.matchMedia(q)
+    const on = () => setPhone(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  return phone
 }
 
-function copy (secretText, onToast, what) {
-  if (!secretText) return
-  navigator.clipboard?.writeText(secretText).then(() => {
+/** Copies a value, clears the clipboard 30 s later, and lights the button that did it. */
+function copy (value, onToast, what, btn) {
+  if (!value) { onToast?.(`${what} vide`); return }
+  navigator.clipboard?.writeText(value).then(() => {
     onToast?.(`${what} copié, effacé dans 30 s`)
+    if (btn) {
+      btn.classList.add('fait')
+      try { onde(btn) } catch {}
+      setTimeout(() => btn.classList.remove('fait'), 1200)
+    }
     setTimeout(() => navigator.clipboard?.writeText('').catch(() => {}), 30000)
   }, () => onToast?.('Copie refusée par le navigateur'))
 }
 
-function Champ ({ label, valeur, secret, onToast, lien }) {
-  const [revealed, setRevealed] = useState(false)
-  if (!valeur) return null
+/**
+ * One list, no detail page: a row is a site icon, the name, the login. On a
+ * computer, hovering a row swaps its domain for the buttons (copy the login, copy
+ * the password, open the site, edit) and a click on the row edits it. On a phone,
+ * the row carries the password button only; touching it opens the other actions.
+ * "/" goes to the search, Enter copies the first result's password.
+ */
+function Liste ({ elements, vk, onChange, onToast, onReglages, onFermer }) {
+  const [q, setQ] = useState('')
+  const [edit, setEdit] = useState(null)        // { el, ancre }
+  const [sheet, setSheet] = useState(null)      // the account whose actions are open (phone)
+  const phone = usePhone()
+  const search = useRef(null)
+  const listRef = useRef(null)
+  const filtered = useMemo(() => {
+    const m = q.trim().toLowerCase()
+    return elements
+      .filter(e => !m || [e.titre, e.site, e.identifiant].some(x => String(x || '').toLowerCase().includes(m)))
+      .sort((a, b) => (a.titre || a.site).localeCompare(b.titre || b.site, 'fr'))
+  }, [elements, q])
+
+  /* The rows unroll once, when the vault opens. */
+  const unrolled = useRef(false)
+  useEffect(() => {
+    if (unrolled.current || !elements.length || !listRef.current) return
+    unrolled.current = true
+    try { deplier([...listRef.current.querySelectorAll('.cofitem')]) } catch {}
+  }, [elements])
+
+  useEffect(() => {
+    const key = e => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target
+      if (t?.closest?.('input, textarea, [contenteditable="true"]')) return
+      e.preventDefault(); search.current?.focus()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+
+  const rowButton = (e, k) => listRef.current?.querySelector(`.cofitem[data-id="${e.id}"] [data-k="${k}"]`)
+  const anchorOf = node => node?.getBoundingClientRect?.() || null
+
   return (
-    <div className="cofchamp">
-      <span className="coflb">{label}</span>
-      <span className={`cofval${secret && !revealed ? ' masque' : ''}`}>
-        {lien ? <a href={/^https?:\/\//.test(valeur) ? valeur : `https://${valeur}`} target="_blank" rel="noreferrer">{valeur}</a>
-          : secret && !revealed ? '••••••••••••' : valeur}
-      </span>
-      {secret ? <button className="btn ico sm nu" onClick={() => setRevealed(v => !v)} title={revealed ? 'Masquer' : 'Afficher'}><IconOeil size={14} /></button> : null}
-      <button className="btn ico sm nu" onClick={() => copy(valeur, onToast, label)} title="Copier"><IconCopie size={14} /></button>
+    <div className="cofliste">
+      <div className="cofoutils">
+        <div className="coffind">
+          <IconSearch size={15} />
+          <input ref={search} className="champ" placeholder="Chercher un compte" value={q}
+            onChange={e => setQ(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && filtered[0]) copy(filtered[0].mdp, onToast, 'Mot de passe', rowButton(filtered[0], 'mdp'))
+              if (e.key === 'Escape') setQ('')
+            }} />
+          {phone ? null : <kbd>/</kbd>}
+        </div>
+        <button className="btn ico" title="Nouveau compte" onClick={e => setEdit({ el: { ...empty, titre: q.trim() }, ancre: phone ? null : anchorOf(e.currentTarget) })}><IconPlus size={16} /></button>
+        <button className="btn sm" onClick={onFermer} title="Refermer le coffre"><IconCadenas size={14} />Fermer</button>
+      </div>
+      <div className="cofcompte">{q ? `${filtered.length} sur ${elements.length} comptes` : `${elements.length} compte${elements.length > 1 ? 's' : ''}`}</div>
+      <div className="cofitems" ref={listRef}>
+        {filtered.map(e => (
+          <div key={e.id} className="cofitem" data-id={e.id} tabIndex={0}
+            onClick={ev => {
+              if (ev.target.closest('button')) return
+              if (phone) setSheet(e)
+              else setEdit({ el: e, ancre: anchorOf(ev.currentTarget) })
+            }}
+            onKeyDown={ev => { if (ev.key === 'Enter' && ev.target === ev.currentTarget) setEdit({ el: e, ancre: anchorOf(ev.currentTarget) }) }}>
+            <Favicon site={e.site} nom={e.titre} />
+            <span className="coftx"><b>{e.titre || e.site || 'Sans nom'}</b><small>{e.identifiant || hostOf(e.site)}</small></span>
+            {phone
+              ? <button className="btn ico" data-k="mdp" title="Copier le mot de passe" onClick={ev => copy(e.mdp, onToast, 'Mot de passe', ev.currentTarget)}><IconCopie size={16} /></button>
+              : <>
+                  <span className="cofdom">{domainOf(e.site)}</span>
+                  <span className="cofacts">
+                    <button className="btn sm copie" data-k="identifiant" onClick={ev => copy(e.identifiant, onToast, 'Identifiant', ev.currentTarget)}>Identifiant</button>
+                    <button className="btn sm copie" data-k="mdp" onClick={ev => copy(e.mdp, onToast, 'Mot de passe', ev.currentTarget)}>Mot de passe</button>
+                    {e.site ? <a className="btn ico sm nu" href={urlOf(e.site)} target="_blank" rel="noreferrer" title={`Ouvrir ${domainOf(e.site)}`}><IconOuvrir size={15} /></a> : null}
+                    <button className="btn ico sm nu" title="Modifier" onClick={ev => setEdit({ el: e, ancre: anchorOf(ev.currentTarget.closest('.cofitem')) })}><IconModifier size={15} /></button>
+                  </span>
+                </>}
+          </div>
+        ))}
+        {elements.length && !filtered.length
+          ? <div className="cofvide">Aucun compte pour « {q} ».
+              <button className="btn sm" onClick={() => setEdit({ el: { ...empty, titre: q.trim() }, ancre: null })}><IconPlus size={14} />Créer « {q.trim()} »</button>
+            </div>
+          : null}
+        {!elements.length
+          ? <div className="cofvide">Le coffre est vide. Ajoute un compte avec +, ou importe ton export Passky.
+              <button className="btn sm" onClick={onReglages}>Importer depuis Passky</button>
+            </div>
+          : null}
+      </div>
+
+      {sheet
+        ? <Pop titre={<span className="coftitre"><Favicon site={sheet.site} nom={sheet.titre} />{sheet.titre || sheet.site}</span>} onClose={() => setSheet(null)}>
+            <div className="cofactions">
+              <button className="btn nu" onClick={() => { copy(sheet.identifiant, onToast, 'Identifiant'); setSheet(null) }}><IconCopie size={16} />Copier l'identifiant<small>{sheet.identifiant}</small></button>
+              <button className="btn nu" onClick={() => { copy(sheet.mdp, onToast, 'Mot de passe'); setSheet(null) }}><IconCopie size={16} />Copier le mot de passe</button>
+              {sheet.site ? <a className="btn nu" href={urlOf(sheet.site)} target="_blank" rel="noreferrer" onClick={() => setSheet(null)}><IconOuvrir size={16} />Ouvrir {domainOf(sheet.site)}</a> : null}
+              <button className="btn nu" onClick={() => { setEdit({ el: sheet, ancre: null }); setSheet(null) }}><IconModifier size={16} />Modifier</button>
+            </div>
+          </Pop>
+        : null}
+
+      {edit
+        ? <Edition key={edit.el.id || 'neuf'} el={edit.el} ancre={edit.ancre} vk={vk} onToast={onToast}
+            onFermer={() => setEdit(null)}
+            onFait={async () => { setEdit(null); await onChange() }} />
+        : null}
     </div>
   )
 }
 
-function Fiche ({ el, vk, onToast, onFermer, onEnregistre, onSupprime }) {
-  const [editing, setEditing] = useState(!el.id)
+/** The edit window: four fields, the generator, delete in two steps. */
+function Edition ({ el, ancre, vk, onToast, onFermer, onFait }) {
   const [f, setF] = useState(el)
-  const [showPassword, setShowPassword] = useState(false)
+  const [showPassword, setShowPassword] = useState(!el.id)
   const [confirmed, setConfirmed] = useState(false)
   const [erreur, setErreur] = useState('')
   const [occupe, setOccupe] = useState(false)
   const set = (k, v) => setF(x => ({ ...x, [k]: v }))
+  const first = useRef(null)
+  useEffect(() => { first.current?.focus() }, [])
 
   const save = async () => {
+    if (!(f.titre || f.site)) return
     setOccupe(true); setErreur('')
     try {
       const sealed = await scellerElement(vk.current, fourFields(f))
-      const nid = f.id || (await c('POST', '/elements', sealed)).ids[0]
-      if (f.id) await c('PUT', `/elements/${f.id}`, sealed)
-      setEditing(false)
-      await onEnregistre(nid)
-    } catch (e) { setErreur(e.message) } finally { setOccupe(false) }
-  }
-
-  if (!editing) {
-    return (
-      <div className="cofiche">
-        <div className="cofhaut">
-          <button className="btn ico sm nu cofret" onClick={onFermer} title="Retour"><IconRetour size={15} /></button>
-          <Favicon site={el.site} nom={el.titre} />
-          <h2>{el.titre || el.site || 'Sans nom'}</h2>
-          <span className="cofesp" />
-          <button className="btn sm" onClick={() => setEditing(true)}>Modifier</button>
-        </div>
-        <Champ label="URL" valeur={el.site} lien onToast={onToast} />
-        <Champ label="Identifiant" valeur={el.identifiant} onToast={onToast} />
-        <Champ label="Mot de passe" valeur={el.mdp} secret onToast={onToast} />
-        <p className="cofdim cofpied">Modifié {when(el.modifie_le)}</p>
-      </div>
-    )
+      if (el.id) await c('PUT', `/elements/${el.id}`, sealed)
+      else await c('POST', '/elements', sealed)
+      onToast?.(el.id ? 'Enregistré' : `${f.titre || f.site} ajouté`)
+      await onFait()
+    } catch (e) { setErreur(e.message); setOccupe(false) }
   }
 
   return (
-    <div className="cofiche">
-      <div className="cofhaut">
-        <button className="btn ico sm nu cofret" onClick={el.id ? () => { setF(el); setEditing(false) } : onFermer} title="Annuler"><IconClose size={14} /></button>
-        <h2>{el.id ? 'Modifier' : 'Nouveau compte'}</h2>
-      </div>
-      <label className="coflab">Nom<input className="champ" value={f.titre} onChange={e => set('titre', e.target.value)} placeholder="OVH" /></label>
-      <label className="coflab">URL<input className="champ" value={f.site} onChange={e => set('site', e.target.value)} placeholder="ovh.com" /></label>
-      <label className="coflab">Identifiant<input className="champ" value={f.identifiant} onChange={e => set('identifiant', e.target.value)} autoComplete="off" /></label>
-      <label className="coflab">Mot de passe
-        <span className="cofrang">
-          <input className="champ cofmono" type={showPassword ? 'text' : 'password'} value={f.mdp} onChange={e => set('mdp', e.target.value)} autoComplete="new-password" />
-          <button className="btn ico" type="button" onClick={() => setShowPassword(v => !v)} title="Afficher"><IconOeil size={14} /></button>
-          <button className="btn ico" type="button" onClick={() => { set('mdp', motDePasse()); setShowPassword(true) }} title="Générer"><IconDe size={14} /></button>
-        </span>
-      </label>
-
-      {erreur ? <p className="coferr">{erreur}</p> : null}
-      <div className="cofrang">
-        {el.id
-          ? confirmed
-            ? <button className="btn danger" onClick={async () => {
-                try { await c('DELETE', `/elements/${el.id}`); await onSupprime() } catch (e) { setErreur(e.message) }
-              }}>Supprimer pour de bon</button>
-            : <button className="btn nu" onClick={() => setConfirmed(true)}>Supprimer</button>
-          : null}
-        <span className="cofesp" />
-        <button className="btn prim" disabled={occupe || !(f.titre || f.site)} onClick={save}>{occupe ? 'Chiffrement…' : 'Enregistrer'}</button>
-      </div>
-    </div>
+    <Pop ancre={ancre} largeur={420} onClose={onFermer}
+      titre={el.id ? <span className="coftitre"><Favicon site={el.site} nom={el.titre} />{el.titre || el.site}</span> : 'Nouveau compte'}>
+      <form className="cofedit" onSubmit={e => { e.preventDefault(); save() }}>
+        <label className="coflab">Nom<input ref={first} className="champ" value={f.titre} onChange={e => set('titre', e.target.value)} placeholder="OVH" /></label>
+        <label className="coflab">URL<input className="champ" value={f.site} onChange={e => set('site', e.target.value)} placeholder="ovh.com" /></label>
+        <label className="coflab">Identifiant<input className="champ" value={f.identifiant} onChange={e => set('identifiant', e.target.value)} autoComplete="off" /></label>
+        <label className="coflab">Mot de passe
+          <span className="cofrang">
+            <input className="champ cofmono" type={showPassword ? 'text' : 'password'} value={f.mdp} onChange={e => set('mdp', e.target.value)} autoComplete="new-password" />
+            <button className="btn ico" type="button" onClick={() => setShowPassword(v => !v)} title={showPassword ? 'Masquer' : 'Afficher'}><IconOeil size={15} /></button>
+            <button className="btn ico" type="button" onClick={ev => { set('mdp', motDePasse()); setShowPassword(true); try { onde(ev.currentTarget) } catch {} }} title="Générer"><IconDe size={15} /></button>
+          </span>
+        </label>
+        {erreur ? <p className="coferr">{erreur}</p> : null}
+        <div className="cofrang">
+          {el.id
+            ? confirmed
+              ? <button type="button" className="btn danger" onClick={async () => {
+                  try { await c('DELETE', `/elements/${el.id}`); onToast?.(`${el.titre || el.site} supprimé`); await onFait() } catch (e) { setErreur(e.message) }
+                }}>Supprimer pour de bon</button>
+              : <button type="button" className="btn nu" onClick={() => setConfirmed(true)}>Supprimer</button>
+            : null}
+          <span className="cofesp" />
+          <button type="button" className="btn" onClick={onFermer}>Annuler</button>
+          <button type="submit" className="btn prim" disabled={occupe || !(f.titre || f.site)}>{occupe ? 'Chiffrement…' : 'Enregistrer'}</button>
+        </div>
+      </form>
+    </Pop>
   )
 }
