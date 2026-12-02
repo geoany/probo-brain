@@ -30,7 +30,14 @@ import { decider, revoquer, listeDemandes, telegram } from './agents.js'
 import { hkdfSync } from 'node:crypto'
 
 export const RP_ID = process.env.COFFRE_RP_ID || 'localhost'
-export const ORIGINE = process.env.COFFRE_ORIGIN || `https://${RP_ID}`
+/* The origins allowed to use the passkeys: COFFRE_ORIGIN, comma-separated, the
+   first one being the public address (the links sent by Telegram point there).
+   A passkey is bound to RP_ID forever. An origin whose host is not RP_ID works
+   through WebAuthn Related Origin Requests: the RP_ID host serves
+   /.well-known/webauthn listing it (index.js). That is how the app moves to a new
+   domain without anyone losing their passkeys. */
+export const ORIGINES = (process.env.COFFRE_ORIGIN || `https://${RP_ID}`).split(',').map(s => s.trim()).filter(Boolean)
+export const ORIGINE = ORIGINES[0]
 // The user name for the passkeys (PB_USER_NAME) and the display name of the vault.
 const USER_NAME = process.env.PB_USER_NAME || 'user'
 const RP_NAME = process.env.COFFRE_RP_NAME || `Coffre ${USER_NAME}`
@@ -146,7 +153,7 @@ async function registerPasskey (reponse, usage, nom) {
   const v = await verifyRegistrationResponse({
     response: reponse,
     expectedChallenge: challengeChecker(usage),
-    expectedOrigin: ORIGINE,
+    expectedOrigin: ORIGINES,
     expectedRPID: RP_ID,
     requireUserVerification: true
   })
@@ -178,7 +185,7 @@ async function verifyTouch (reponse, usage) {
   const v = await verifyAuthenticationResponse({
     response: reponse,
     expectedChallenge: challengeChecker(usage),
-    expectedOrigin: ORIGINE,
+    expectedOrigin: ORIGINES,
     expectedRPID: RP_ID,
     requireUserVerification: true,
     credential: { id: p.id, publicKey: new Uint8Array(p.cle_pub), counter: p.compteur, transports: JSON.parse(p.transports) }

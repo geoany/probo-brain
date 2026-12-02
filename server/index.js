@@ -30,7 +30,7 @@ import { arborescence, listerNotes, lireNote, ecrireNote, supprimerNote, deplace
 import { completerPlusTard } from './kb/card.js'
 import { chercher as kbChercher, indexerNote, reconstruire as kbReconstruire, demarrer as kbDemarrer } from './kb/index.js'
 import { noterNote, etatNote } from './history.js'
-import { coffre } from './vault/human.js'
+import { coffre, ORIGINES as VAULT_ORIGINS, RP_ID as VAULT_RP_ID } from './vault/human.js'
 import { agents as coffreAgents } from './vault/agents.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -54,6 +54,35 @@ if (!TOKEN) {
 const app = express()
 app.disable('x-powered-by')
 app.use(express.json({ limit: '2mb' }))
+
+/* WebAuthn Related Origin Requests: the passkey host (VAULT_RP_ID) declares the
+   other origins allowed to use its passkeys. Served without auth, on any host:
+   it only lists public addresses. */
+app.get('/.well-known/webauthn', (req, res) => {
+  const origins = VAULT_ORIGINS.filter(o => o !== `https://${VAULT_RP_ID}`)
+  if (!origins.length) return res.status(404).end()
+  res.json({ origins })
+})
+
+/* The public address (PB_PUBLIC_ORIGIN). A page opened on any other name (an
+   old domain, a bookmark, an installed app) is sent there. A device already
+   signed in arrives signed in: its session travels as the `?t=` of the
+   invitation link, which the front stores and removes from the address bar.
+   Only page loads move: the API, the agents' door, the passkey file and the
+   static files keep answering on every name, so an old tab, a remote agent
+   and the passkeys bound to the old name keep working. */
+const PUBLIC_ORIGIN = (process.env.PB_PUBLIC_ORIGIN || '').replace(/\/+$/, '')
+const PUBLIC_HOST = PUBLIC_ORIGIN ? new URL(PUBLIC_ORIGIN).host : ''
+app.use((req, res, next) => {
+  if (!PUBLIC_HOST || req.method !== 'GET') return next()
+  const host = req.get('host') || ''
+  if (host === PUBLIC_HOST || /^(localhost|\[?[\d.:]+\]?)(:\d+)?$/.test(host)) return next()
+  if (/^\/(api|coffre-agents|\.well-known|health)(\/|$)/.test(req.path) || /\.[a-z0-9]+$/i.test(req.path)) return next()
+  const url = new URL(req.originalUrl, PUBLIC_ORIGIN)
+  if (readCookie(req, COOKIE) === TOKEN && !url.searchParams.has('t')) url.searchParams.set('t', TOKEN)
+  // Never cached: the address may carry the session.
+  res.set('cache-control', 'no-store').redirect(302, url.href)
+})
 
 /* Ten years. The laptop can sleep for a month without the session falling: a   */
 /* cookie set by the server (and not by JavaScript) survives the browsers'      */

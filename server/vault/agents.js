@@ -50,7 +50,8 @@ function clientDe (token) {
 /** The clients that run ON the server and can receive a value for `coffre run`. */
 const LOCAL_CLIENTS = () => (readEnv().COFFRE_CLIENTS_LOCAUX || 'claude').split(',').map(s => s.trim()).filter(Boolean)
 
-const ORIGIN = () => process.env.COFFRE_ORIGIN || `https://${process.env.COFFRE_RP_ID || 'localhost'}`
+// The public address: the first of COFFRE_ORIGIN (see human.js).
+const ORIGIN = () => (process.env.COFFRE_ORIGIN || `https://${process.env.COFFRE_RP_ID || 'localhost'}`).split(',')[0].trim()
 const USER_NAME = process.env.PB_USER_NAME || "l'utilisateur"
 const DEFAULT_MINUTES = 15
 const MAX_MINUTES = 12 * 60
