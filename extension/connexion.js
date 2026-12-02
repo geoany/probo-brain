@@ -36,7 +36,7 @@ $('form').onsubmit = async ev => {
     // The address kept is the one the vault really answers on, after any redirect.
     let final = serveur
     const post = async (path, body) => {
-      const r = await fetch(`${final}/coffre-ext${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
+      const r = await fetch(`${final}/coffre-ext${path}`, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
       if (r.redirected) final = new URL(r.url).origin
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error || r.statusText)

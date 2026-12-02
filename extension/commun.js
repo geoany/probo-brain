@@ -14,8 +14,10 @@ export const cleanHost = h => String(h || '').trim().toLowerCase().replace(/^www
 export async function api (path, { method = 'GET', body, raw = false } = {}) {
   const c = await config()
   if (!c.serveur || !c.jeton) throw new Error('extension pas connectée')
+  // Never from the browser cache: a cached redirect would replay without asking.
   const init = {
     method,
+    cache: 'no-store',
     headers: { authorization: `Bearer ${c.jeton}`, ...(body ? { 'content-type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined
   }
