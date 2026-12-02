@@ -76,8 +76,11 @@
 .cofitem.on{background:var(--acc-bg);box-shadow:inset 2px 0 0 var(--acc)}
 .cofav{
   flex:none;width:28px;height:28px;border-radius:var(--r);display:flex;align-items:center;justify-content:center;
-  background:var(--bg2);border:1px solid var(--line2);color:var(--dim);font-size:var(--fs-sm);font-weight:600;
+  background:var(--bg2);border:1px solid var(--line2);color:var(--dim);font-size:var(--fs-sm);font-weight:600;overflow:hidden;
 }
+/* Site icons are drawn for light browser tabs: they sit on a light tile in both themes. */
+.cofav:has(img){background:#f3f5f9;border-color:transparent}
+.cofav img{width:18px;height:18px;object-fit:contain}
 .coftx{flex:1;min-width:0;display:flex;flex-direction:column}
 .coftx b{font-weight:550;color:var(--txt);font-size:var(--fs-md);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .coftx small{color:var(--dimmer);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

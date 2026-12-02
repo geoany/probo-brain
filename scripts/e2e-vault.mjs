@@ -32,7 +32,7 @@ const ORIGIN = `http://localhost:${PORT}`
 Object.assign(process.env, {
   AGENDA_TOKEN: 'jeton-test', HOST: '127.0.0.1', PORT: String(PORT), AGENDA_GCAL_ICS: '',
   AGENDA_DB: join(tmp, 'todo.db'), AGENDA_KB: join(tmp, 'kb'), AGENDA_KB_DB: join(tmp, 'kb.db'),
-  AGENDA_FILES: join(tmp, 'files'), COFFRE_DB: join(tmp, 'coffre.db'), COFFRE_CLE_MAITRE: join(tmp, 'cle-maitre'),
+  AGENDA_FILES: join(tmp, 'files'), COFFRE_DB: join(tmp, 'coffre.db'), COFFRE_CLE_MAITRE: join(tmp, 'cle-maitre'), COFFRE_ICONES: join(tmp, 'icones'),
   COFFRE_RP_ID: 'localhost', COFFRE_ORIGIN: ORIGIN, COFFRE_TG: 'off',
   COFFRE_TOKEN_CLAUDE: 'jeton-claude-test', COFFRE_TOKEN_GROK: 'jeton-grok-test', COFFRE_CLIENTS_LOCAUX: 'claude'
 })
@@ -177,6 +177,15 @@ try {
   ok(!!serverCopy && !serverCopy.includes(FREE_PASSWORD), 'copie de la clé du coffre scellée sur le serveur')
   const seen = comptes().find(x => x.slug === 'echo-libre')
   ok(seen?.domaine === 'httpbin.org' && seen?.champs.mdp === FREE_PASSWORD, 'le serveur ouvre le compte avec sa copie', seen?.domaine)
+
+  /* 2 bis. the site icons, fetched by the server */
+  const iconStatus = host => js(`fetch('/api/coffre/icone/${host}', { credentials: 'same-origin' }).then(async r => r.status + ' ' + (r.headers.get('content-type') || '') + ' ' + (r.headers.get('content-security-policy') || ''))`)
+  const gh = await iconStatus('github.com')
+  ok(/^200 image\//.test(gh) && /sandbox/.test(gh), 'favicon de github.com servi, en bac à sable', gh.split(' ').slice(0, 2).join(' '))
+  ok((await iconStatus('127.0.0.1.nip.io')).startsWith('404'), 'favicon : une adresse interne est refusée')
+  const noSession = await fetch(`${ORIGIN}/api/coffre/icone/github.com`, { headers: { authorization: 'Bearer jeton-test' } }).then(r => r.status)
+  ok(noSession === 401, 'favicon : rien sans le coffre ouvert')
+  await waitFor('!!document.querySelector(".cofiche .cofav img")', 'l\'icone dans la fiche')
 
   /* 3. coffre_http */
   let r = await agent(GROK, '/http', { url: 'https://httpbin.org/anything?x={{coffre:echo-libre.mdp}}', en_tetes: { 'X-Secret': '{{coffre:echo-libre.mdp}}' } })

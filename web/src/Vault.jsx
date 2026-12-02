@@ -57,6 +57,20 @@ const hostOf = site => {
   if (!s) return ''
   try { return new URL(/^https?:\/\//.test(s) ? s : `https://${s}`).hostname.replace(/^www\./, '') } catch { return '' }
 }
+/** The site's icon, fetched and kept by the server; the initial while it loads or if there is none. */
+function Favicon ({ site, nom }) {
+  const host = hostOf(site)
+  const [failed, setFailed] = useState(false)
+  const initial = (nom || site || '?').slice(0, 1).toUpperCase()
+  return (
+    <span className="cofav" aria-hidden="true">
+      {host && !failed
+        ? <img src={`/api/coffre/icone/${encodeURIComponent(host)}`} alt="" loading="lazy" onError={() => setFailed(true)} />
+        : initial}
+    </span>
+  )
+}
+
 const when = ts => ts ? new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'
 const deviceName = () => /Android/i.test(navigator.userAgent) ? 'Téléphone' : /Windows/i.test(navigator.userAgent) ? 'PC Windows' : 'Appareil'
 const passkeyError = e => e?.name === 'NotAllowedError' ? 'Passkey annulée.' : e?.name === 'InvalidStateError' ? 'Cette passkey est déjà enregistrée.' : (e?.message || String(e))
@@ -527,7 +541,7 @@ function Liste ({ elements, vk, onChange, onToast }) {
         <div className="cofitems">
           {filtered.map(e => (
             <button key={e.id} className={`cofitem${chosen === e.id ? ' on' : ''}`} onClick={() => setChosen(e.id)}>
-              <span className="cofav">{(e.titre || e.site || '?').slice(0, 1).toUpperCase()}</span>
+              <Favicon site={e.site} nom={e.titre} />
               <span className="coftx"><b>{e.titre || e.site || 'Sans nom'}</b><small>{e.identifiant || hostOf(e.site)}</small></span>
             </button>
           ))}
@@ -594,6 +608,7 @@ function Fiche ({ el, vk, onToast, onFermer, onEnregistre, onSupprime }) {
       <div className="cofiche">
         <div className="cofhaut">
           <button className="btn ico sm nu cofret" onClick={onFermer} title="Retour"><IconRetour size={15} /></button>
+          <Favicon site={el.site} nom={el.titre} />
           <h2>{el.titre || el.site || 'Sans nom'}</h2>
           <span className="cofesp" />
           <button className="btn sm" onClick={() => setEditing(true)}>Modifier</button>

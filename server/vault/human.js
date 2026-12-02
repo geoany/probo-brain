@@ -27,6 +27,7 @@ import { cdb, reglage, noter } from './db.js'
 import { sceller, ouvrir, aleatoire, empreinte, egal, totpValide, nouveauSecretTotp } from './crypto.js'
 import { telegram } from './agents.js'
 import { cleServeur, poserCleServeur } from './comptes.js'
+import { icone, envoyerIcone } from './icones.js'
 import { hkdfSync } from 'node:crypto'
 
 export const RP_ID = process.env.COFFRE_RP_ID || 'localhost'
@@ -503,6 +504,9 @@ s.put('/sequestre', w((req, res) => {
   noter('user', null, 'sequestre', 'cle de secours gardee sur le serveur')
   res.json({ ok: true })
 }))
+
+/* The icon of an account's site, fetched by the server and kept on disk (icones.js). */
+s.get('/icone/:hote', w(async (req, res) => envoyerIcone(res, await icone(req.params.hote))))
 
 /* The page hands over the vault key it holds, once, so that the agents can use the
    accounts (comptes.js). */
