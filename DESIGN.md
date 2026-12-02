@@ -67,9 +67,17 @@ exception.
 The sidebar carries the elephant and the name ("Probo **Brain**", the second
 word in the accent colour), then Today, Week and To decide with their counters,
 then Knowledge, Vault and Assistant. The active entry gets the 2 px marker on
-its left edge. The top bar: panel, previous / next, title, theme, undo, redo, go
-to a day. On a phone, the bottom bar has the same entries, and the marker sits
+its left edge. The top bar: panel, previous / next, title, settings, theme, undo,
+redo, go to a day. Settings (`Settings.jsx`) is one screen for the whole
+app, one section per brick; it is reached from the top bar on every
+layout, so the phone's bottom bar keeps its six entries. On a phone, the bottom bar has the same entries, and the marker sits
 on top of the active one.
+
+## Vault
+
+A site's icon sits on a light tile (`.cofav`) in both themes: icons are drawn
+for light browser tabs, and a black one disappears on Graphite. Without an
+icon, the tile is dark and carries the initial.
 
 ## Outliner
 
