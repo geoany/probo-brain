@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { jouer } from './fx.js'
+import { Attente } from './Vault.jsx'
 import { IconCadenas, IconPlus } from './Icons.jsx'
 import {
   creerPasskey, toucher, envelopperPrf, appareilLocal, nouvelAppareil, envelopperAppareil, oublierAppareil, scellerElement
@@ -14,10 +16,13 @@ import './vault.css'
  */
 export default function Settings ({ visible, onCoffre }) {
   const { reloadState } = useCoffre()
+  const root = useRef(null)
   useEffect(() => { if (visible) reloadState() }, [visible, reloadState])
+  // Like any view: its lines come in from the right, one after the other.
+  useEffect(() => { if (visible) { try { jouer(root.current, 1, '.reglages h2, .cofpage > *') } catch {} } }, [visible])
   if (!visible) return null
   return (
-    <div className="reglages">
+    <div className="reglages" ref={root}>
       <section>
         <h2>Coffre</h2>
         <SectionCoffre onCoffre={onCoffre} />
@@ -86,7 +91,7 @@ function SectionCoffre ({ onCoffre }) {
           : <>
               <p className="cofdim">Le coffre est fermé. Ouvre-le pour gérer les passkeys, la clé de secours et l'import.</p>
               <div className="cofrang">
-                <button className="btn" disabled={occupe || !etat?.initialise} onClick={unlock}><IconCadenas size={14} />{occupe ? 'Touche ta passkey…' : 'Ouvrir le coffre'}</button>
+                <button className="btn" disabled={occupe || !etat?.initialise} onClick={unlock}>{occupe ? <Attente /> : <><IconCadenas size={14} />Ouvrir le coffre</>}</button>
               </div>
               {unlockError ? <p className="coferr">{unlockError}</p> : null}
               {etat && !etat.initialise ? <p className="cofdim">Le coffre n'est pas encore en route : <button className="btn nu sm" onClick={onCoffre}>le mettre en route</button>.</p> : null}

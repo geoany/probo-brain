@@ -99,13 +99,13 @@ final before the animation starts: motion never delays a gesture.
 | Moment | What moves |
 |---|---|
 | Check a line | the square box fills, the tick draws itself, a square wave leaves it, the text is struck, one progress segment lights up |
-| A line arrives from elsewhere | it unrolls from the left with a blue glow and a marker that fades |
+| A line arrives from elsewhere | it unrolls from the left with a blue glow and a marker that fades (a task, a new account in the vault, a device asking to join, the extension's save bar) |
 | A line goes to To decide | it is framed in blue, folds, and a blue rectangle flies to the To decide entry, which pulses |
-| Change day or view | the old page leaves to the left, swept; the new lines come in from the right one after the other; the marker under the title slides |
+| Change day or view | the old page leaves to the left, swept; the new lines come in from the right one after the other; the marker under the title slides. The vault and the settings enter the same way |
 | Open sub-lines | they slide down into place in one go, the marker running along their edge |
 | The day is won | every segment stands up in turn, a blue line sweeps the top edge, two cannons of rectangles fire from the corners |
 | An optional line done | a few rectangles burst from its box, its dashed segment fills, "+1 bonus" rises and fades |
-| The assistant works | three squares beat (the only loop), then the answer is revealed with a square caret |
+| The assistant works, or a passkey is awaited | three squares beat (the only loop), then the answer is revealed with a square caret |
 | Launch | the elephant traces itself, the eye appears, the name unrolls, the ear flaps once (about 2 s, a tap skips it) |
 
 ## Knowledge: folder colours

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  IconCadenas, IconCopie, IconOeil, IconDe, IconSearch, IconPlus, IconOuvrir, IconModifier
+  IconCadenas, IconCopie, IconOeil, IconDe, IconSearch, IconPlus, IconOuvrir, IconModifier, IconUtilisateur, IconCle
 } from './Icons.jsx'
 import { Pop } from './Pickers.jsx'
-import { onde, deplier } from './fx.js'
+import { onde, arrivee, jouer } from './fx.js'
 import {
   webauthnDispo, creerPasskey, toucher, authSecours, ouvrirSecours,
   scellerElement, motDePasse,
@@ -26,6 +26,9 @@ import './vault.css'
  * settings. Once open, the vault stays open until "Fermer", a reload or a
  * service restart.
  */
+
+/** Waiting for a passkey: the three squares that beat, the app's one loop (DESIGN.md, Motion). */
+export const Attente = ({ texte = 'Touche ta passkey' }) => <><span className="pense" aria-hidden="true"><i /><i /><i /></span>{texte}</>
 
 /** The site's icon, fetched and kept by the server; the initial while it loads or if there is none. */
 export function Favicon ({ site, nom }) {
@@ -146,7 +149,7 @@ function MiseEnRoute ({ onFini }) {
         </label>
         {erreur && totp ? <p className="coferr">{erreur}</p> : null}
         <button className="btn prim" disabled={occupe || code.length !== 6 || !totp} onClick={create}>
-          <IconCadenas size={14} />{occupe ? 'Passkey…' : 'Créer la passkey'}
+          {occupe ? <Attente /> : <><IconCadenas size={14} />Créer la passkey</>}
         </button>
         <p className="cofdim">Ensuite, une seconde touche ouvre le coffre pour la première fois. La clé de secours est gardée sur le serveur, tu n'as rien à noter.</p>
       </div>
@@ -179,7 +182,7 @@ function Verrou ({ occupe, erreur, onOuvrir, onSecours, onRecupere, onRejoint, e
     <div className="cofverrou">
       <button className="cofgros" onClick={onOuvrir} disabled={occupe} autoFocus>
         <IconCadenas size={30} />
-        <span>{occupe ? 'Touche ta passkey…' : 'Ouvrir le coffre'}</span>
+        <span>{occupe ? <Attente /> : 'Ouvrir le coffre'}</span>
       </button>
       {erreur ? <p className="coferr">{erreur}</p> : null}
       {r ? <p className="cofalerte">Récupération demandée, prête {longDate(r.pret_le)}. Ouvrir avec ta passkey l'annule.</p> : null}
@@ -246,7 +249,7 @@ function Rejoindre ({ onAnnuler, onFini }) {
       </>}
       {step === 'approuve' && <>
         <p>Approuvé. Dernière étape : la passkey de ce PC (Windows Hello : code, visage ou empreinte), pour qu'il s'ouvre seul la prochaine fois.</p>
-        <button className="btn prim" disabled={occupe} onClick={passkeyHere}><IconCadenas size={14} />{occupe ? 'Passkey…' : 'Créer la passkey de ce PC'}</button>
+        <button className="btn prim" disabled={occupe} onClick={passkeyHere}>{occupe ? <Attente /> : <><IconCadenas size={14} />Créer la passkey de ce PC</>}</button>
         <button className="btn nu sm" disabled={occupe} onClick={() => onFini(cle.current)}>Ouvrir juste cette fois</button>
       </>}
       {step === 'refuse' && <p className="coferr">Refusé depuis le téléphone.</p>}
@@ -269,11 +272,21 @@ function AjoutsEnAttente ({ vk, onToast }) {
     readRequests(); const t = setInterval(readRequests, 4000)
     return () => { alive = false; clearInterval(t) }
   }, [])
+  /* A request from another device arrives from elsewhere: it unrolls in, once. */
+  const seen = useRef(new Set())
+  const box = useRef(null)
+  useEffect(() => {
+    for (const a of list) {
+      if (seen.current.has(a.id)) continue
+      seen.current.add(a.id)
+      try { arrivee(box.current?.querySelector(`.cofdem[data-id="${a.id}"]`)) } catch {}
+    }
+  }, [list])
   if (!list.length) return null
   return (
-    <div className="cofajouts">
+    <div className="cofajouts" ref={box}>
       {list.map(a => (
-        <div key={a.id} className="cofdem">
+        <div key={a.id} className="cofdem" data-id={a.id}>
           <div><b>{a.nom}</b> veut rejoindre le coffre. Code : <b className="cofmono">{a.code.slice(0, 3)}-{a.code.slice(3)}</b></div>
           <div className="cofdim">Approuve seulement si c'est le code affiché sur ton PC.</div>
           <div className="cofrang">
@@ -423,7 +436,8 @@ function copy (value, onToast, what, btn) {
  * One list, no detail page: a row is a site icon, the name, the login. On a
  * computer, hovering a row swaps its domain for the buttons (copy the login, copy
  * the password, open the site, edit) and a click on the row edits it. On a phone,
- * the row carries the password button only; touching it opens the other actions.
+ * the row carries three quick buttons (copy the login, copy the password, open the
+ * site); touching the row itself opens the actions, editing included.
  * "/" goes to the search, Enter copies the first result's password.
  */
 function Liste ({ elements, vk, onChange, onToast, onReglages, onFermer }) {
@@ -440,13 +454,18 @@ function Liste ({ elements, vk, onChange, onToast, onReglages, onFermer }) {
       .sort((a, b) => (a.titre || a.site).localeCompare(b.titre || b.site, 'fr'))
   }, [elements, q])
 
-  /* The rows unroll once, when the vault opens. */
-  const unrolled = useRef(false)
+  /* Like any view (DESIGN.md, Motion): opening the vault or coming back to it, its
+     lines come in from the right one after the other, over a fixed time. */
+  const root = useRef(null)
+  useEffect(() => { try { jouer(root.current, 1, '.cofoutils, .cofcompte, .cofitem, .cofvide') } catch {} }, [])
+
+  /* A new account arrives from elsewhere (the + window): it unrolls in, with the marker. */
+  const arriving = useRef(null)
   useEffect(() => {
-    if (unrolled.current || !elements.length || !listRef.current) return
-    unrolled.current = true
-    try { deplier([...listRef.current.querySelectorAll('.cofitem')]) } catch {}
-  }, [elements])
+    if (!arriving.current) return
+    const row = listRef.current?.querySelector(`.cofitem[data-id="${arriving.current}"]`)
+    if (row) { arriving.current = null; try { arrivee(row) } catch {} }
+  }, [filtered])
 
   useEffect(() => {
     const key = e => {
@@ -463,7 +482,7 @@ function Liste ({ elements, vk, onChange, onToast, onReglages, onFermer }) {
   const anchorOf = node => node?.getBoundingClientRect?.() || null
 
   return (
-    <div className="cofliste">
+    <div className="cofliste" ref={root}>
       <div className="cofoutils">
         <div className="coffind">
           <IconSearch size={15} />
@@ -491,7 +510,13 @@ function Liste ({ elements, vk, onChange, onToast, onReglages, onFermer }) {
             <Favicon site={e.site} nom={e.titre} />
             <span className="coftx"><b>{e.titre || e.site || 'Sans nom'}</b><small>{e.identifiant || hostOf(e.site)}</small></span>
             {phone
-              ? <button className="btn ico" data-k="mdp" title="Copier le mot de passe" onClick={ev => copy(e.mdp, onToast, 'Mot de passe', ev.currentTarget)}><IconCopie size={16} /></button>
+              ? <span className="cofrapide">
+                  <button className="btn ico" data-k="identifiant" title="Copier l'identifiant" onClick={ev => copy(e.identifiant, onToast, 'Identifiant', ev.currentTarget)}><IconUtilisateur size={17} /></button>
+                  <button className="btn ico" data-k="mdp" title="Copier le mot de passe" onClick={ev => copy(e.mdp, onToast, 'Mot de passe', ev.currentTarget)}><IconCle size={17} /></button>
+                  {e.site
+                    ? <a className="btn ico" href={urlOf(e.site)} target="_blank" rel="noreferrer" title={`Ouvrir ${domainOf(e.site)}`}><IconOuvrir size={17} /></a>
+                    : <span className="btn ico cofsansite" aria-hidden="true" />}
+                </span>
               : <>
                   <span className="cofdom">{domainOf(e.site)}</span>
                   <span className="cofacts">
@@ -518,8 +543,8 @@ function Liste ({ elements, vk, onChange, onToast, onReglages, onFermer }) {
       {sheet
         ? <Pop titre={<span className="coftitre"><Favicon site={sheet.site} nom={sheet.titre} />{sheet.titre || sheet.site}</span>} onClose={() => setSheet(null)}>
             <div className="cofactions">
-              <button className="btn nu" onClick={() => { copy(sheet.identifiant, onToast, 'Identifiant'); setSheet(null) }}><IconCopie size={16} />Copier l'identifiant<small>{sheet.identifiant}</small></button>
-              <button className="btn nu" onClick={() => { copy(sheet.mdp, onToast, 'Mot de passe'); setSheet(null) }}><IconCopie size={16} />Copier le mot de passe</button>
+              <button className="btn nu" onClick={() => { copy(sheet.identifiant, onToast, 'Identifiant'); setSheet(null) }}><IconUtilisateur size={16} />Copier l'identifiant<small>{sheet.identifiant}</small></button>
+              <button className="btn nu" onClick={() => { copy(sheet.mdp, onToast, 'Mot de passe'); setSheet(null) }}><IconCle size={16} />Copier le mot de passe</button>
               {sheet.site ? <a className="btn nu" href={urlOf(sheet.site)} target="_blank" rel="noreferrer" onClick={() => setSheet(null)}><IconOuvrir size={16} />Ouvrir {domainOf(sheet.site)}</a> : null}
               <button className="btn nu" onClick={() => { setEdit({ el: sheet, ancre: null }); setSheet(null) }}><IconModifier size={16} />Modifier</button>
             </div>
@@ -529,7 +554,7 @@ function Liste ({ elements, vk, onChange, onToast, onReglages, onFermer }) {
       {edit
         ? <Edition key={edit.el.id || 'neuf'} el={edit.el} ancre={edit.ancre} vk={vk} onToast={onToast}
             onFermer={() => setEdit(null)}
-            onFait={async () => { setEdit(null); await onChange() }} />
+            onFait={async newId => { setEdit(null); arriving.current = newId || null; await onChange() }} />
         : null}
     </div>
   )
@@ -551,10 +576,11 @@ function Edition ({ el, ancre, vk, onToast, onFermer, onFait }) {
     setOccupe(true); setErreur('')
     try {
       const sealed = await scellerElement(vk.current, fourFields(f))
+      let newId = null
       if (el.id) await c('PUT', `/elements/${el.id}`, sealed)
-      else await c('POST', '/elements', sealed)
+      else newId = (await c('POST', '/elements', sealed)).ids[0]
       onToast?.(el.id ? 'Enregistré' : `${f.titre || f.site} ajouté`)
-      await onFait()
+      await onFait(newId)
     } catch (e) { setErreur(e.message); setOccupe(false) }
   }
 

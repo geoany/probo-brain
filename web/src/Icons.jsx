@@ -94,3 +94,5 @@ export const IconRetour = p => (<S {...p}><path d="M19 12H5m0 0 6-6m-6 6 6 6" />
 export const IconReglages = p => (<S {...p}><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20" /><rect x="13.5" y="4.5" width="5" height="5" rx="1" /><rect x="5.5" y="14.5" width="5" height="5" rx="1" /></S>)
 export const IconOuvrir = p => (<S {...p}><path d="M8 16 16.5 7.5M10 7.5h6.5V14" /><path d="M18.5 13.5V18a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V7A1.5 1.5 0 0 1 6 5.5h4.5" /></S>)
 export const IconModifier = p => (<S {...p}><path d="M5 19h4L19.5 8.5a2.1 2.1 0 0 0-3-3L6 16v3" /><path d="m14.5 7.5 2 2" /></S>)
+export const IconUtilisateur = p => (<S {...p}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c.8-3.4 3.7-5.5 7-5.5s6.2 2.1 7 5.5" /></S>)
+export const IconCle = p => (<S {...p}><circle cx="8" cy="15" r="3.5" /><path d="m10.5 12.5 8-8M15.5 7.5l2.5 2.5M13 10l2 2" /></S>)

@@ -80,6 +80,8 @@
 .cofitem:hover .cofdom,.cofitem:focus-within .cofdom{display:none}
 .cofitem:hover .cofacts,.cofitem:focus-within .cofacts{display:flex}
 .cofacts .copie{min-width:96px}
+.cofrapide{flex:none;display:flex;gap:4px}
+.cofsansite{visibility:hidden}
 .cof a.btn,.pop a.btn{display:inline-flex;align-items:center;gap:var(--s2);text-decoration:none}
 /* A copy that worked: the button lights up for a moment. */
 .btn.fait{background:var(--acc-bg);border-color:var(--acc-line);color:var(--sel-txt)}
