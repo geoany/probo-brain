@@ -10,47 +10,35 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
-import { lister, demander, appelHttp } from './agents.js'
+import { lister, appelHttp } from './agents.js'
 
 const answer = s => ({ content: [{ type: 'text', text: typeof s === 'string' ? s : JSON.stringify(s, null, 2) }] })
 const failure = e => ({ content: [{ type: 'text', text: `Refusé : ${e.message || e}` }], isError: true })
 
 const USER_NAME = process.env.PB_USER_NAME || "l'utilisateur"
-const INSTRUCTIONS = `Le coffre de ${USER_NAME} : ses mots de passe et clés, que tu peux UTILISER sans jamais les voir. ` +
-  `coffre_lister donne les secrets qu'il t'a confiés (nom, champs, sites permis, état de l'accès). ` +
-  `Pour appeler un site avec un secret, coffre_http : écris la référence {{coffre:<secret>.<champ>}} là où la valeur doit aller ` +
+const INSTRUCTIONS = `Le coffre de ${USER_NAME} : ses comptes (identifiant et mot de passe), que tu peux UTILISER sans jamais les voir. ` +
+  `Tous ses comptes te sont ouverts, sans demander. coffre_lister donne leurs noms, leurs champs et le site vers lequel chacun peut partir. ` +
+  `Pour appeler un site avec un compte, coffre_http : écris la référence {{coffre:<compte>.<champ>}} là où la valeur doit aller ` +
   `(en-tête, corps, paramètre d'URL), le serveur la remplace et masque la valeur dans la réponse. ` +
-  `Un secret en mode « accord » demande d'abord coffre_demander : ${USER_NAME} valide sur son téléphone, puis l'accès dure quelques minutes. ` +
   `Ne demande jamais à ${USER_NAME} de te donner un mot de passe en clair.`
 
 function buildServer (client) {
   const s = new McpServer({ name: 'coffre', version: '1.0.0' }, { instructions: INSTRUCTIONS })
 
   s.registerTool('coffre_lister', {
-    description: "Les secrets que l'utilisateur t'a confiés : nom à utiliser dans les références, champs disponibles, sites vers lesquels ils peuvent partir, mode (libre ou accord) et état de ton accès. Aucune valeur.",
+    description: "Les comptes du coffre : nom à utiliser dans les références, champs disponibles (identifiant, mdp) et site vers lequel chacun peut partir (sous-domaines compris). Aucune valeur.",
     inputSchema: {}
   }, async () => {
-    const l = lister(client)
-    return answer(l.length ? l : 'Aucun secret confié aux agents pour l\'instant.')
-  })
-
-  s.registerTool('coffre_demander', {
-    description: "Demande à l'utilisateur l'accès à un secret en mode « accord ». Il reçoit la demande sur Telegram et valide avec sa passkey. Rappelle cet outil pour savoir où en est la demande (attente, accordé, refusé).",
-    inputSchema: {
-      secret: z.string().describe('le nom du secret, tel que coffre_lister le donne'),
-      raison: z.string().describe("pourquoi tu en as besoin, en une phrase : c'est ce que l'utilisateur lit avant de valider"),
-      minutes: z.number().int().min(1).max(720).optional().describe("durée de l'accès, 15 minutes par défaut")
-    }
-  }, async ({ secret, raison, minutes }) => {
-    try { return answer(await demander(client, secret, raison, minutes)) } catch (e) { return failure(e) }
+    const l = lister()
+    return answer(l.length ? l : 'Aucun compte lisible pour l\'instant (coffre vide, ou pas encore ouvert une fois dans l\'appli).')
   })
 
   s.registerTool('coffre_http', {
-    description: "Fait une requête HTTPS avec un ou plusieurs secrets du coffre, sans que tu voies leur valeur. Mets {{coffre:<secret>.<champ>}} dans l'URL (pas dans le nom du site), un en-tête ou le corps ; le serveur remplace, envoie (seulement vers les sites permis de ce secret, sans suivre les redirections) et rend la réponse avec les valeurs masquées.",
+    description: "Fait une requête HTTPS avec un ou plusieurs comptes du coffre, sans que tu voies leur valeur. Mets {{coffre:<compte>.<champ>}} dans l'URL (pas dans le nom du site), un en-tête ou le corps ; le serveur remplace, envoie (seulement vers le site du compte et ses sous-domaines, sans suivre les redirections) et rend la réponse avec les valeurs masquées.",
     inputSchema: {
       methode: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']).optional().describe('GET par défaut'),
       url: z.string().describe('URL complète en https'),
-      en_tetes: z.record(z.string(), z.string()).optional().describe('ex. {"Authorization": "Bearer {{coffre:ovh-api.cle}}"}'),
+      en_tetes: z.record(z.string(), z.string()).optional().describe('ex. {"Authorization": "Bearer {{coffre:ovh.mdp}}"}'),
       corps: z.string().optional().describe('corps de la requête, en texte (JSON déjà sérialisé)')
     }
   }, async (args) => {

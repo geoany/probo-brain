@@ -2,21 +2,20 @@
  * The user's vault, server side: /api/coffre/*, behind the agenda's token AND a
  * session opened by passkey.
  *
- * The server never sees one of the user's secrets in clear. It keeps:
+ * The browser encrypts the accounts and only sends ciphertext. The server keeps:
  * - the passkeys (public key) and the TOTP of the authenticator app;
  * - the vault key WRAPPED (by the PRF output of a passkey, by the backup key, by a
- *   device): it knows how to open no envelope;
- * - the elements, encrypted in the browser.
- *
- * Only the shares to the agents are decryptable by the server (agents.js), and it
- * is the user who sets them one by one.
+ *   device), which is how a restored database opens again on a new server;
+ * - the accounts, encrypted in the browser;
+ * - its own copy of the vault key, sealed by the master key (comptes.js), so that
+ *   every agent can use every account.
  *
  * Who protects what:
  * - opening the vault: a passkey touch (user verification required: fingerprint,
- *   face or device code);
+ *   face or device code). Once open, it stays open until it is closed, the page
+ *   reloads or the service restarts;
  * - adding a passkey, removing one, using the backup key: the authenticator app's
- *   code in addition;
- * - granting an access to an agent: a NEW passkey touch, even within a session.
+ *   code in addition.
  */
 import express from 'express'
 import QRCode from 'qrcode'
@@ -26,7 +25,8 @@ import {
 } from '@simplewebauthn/server'
 import { cdb, reglage, noter } from './db.js'
 import { sceller, ouvrir, aleatoire, empreinte, egal, totpValide, nouveauSecretTotp } from './crypto.js'
-import { decider, revoquer, listeDemandes, telegram } from './agents.js'
+import { telegram } from './agents.js'
+import { cleServeur, poserCleServeur } from './comptes.js'
 import { hkdfSync } from 'node:crypto'
 
 export const RP_ID = process.env.COFFRE_RP_ID || 'localhost'
@@ -41,20 +41,19 @@ export const ORIGINE = ORIGINES[0]
 // The user name for the passkeys (PB_USER_NAME) and the display name of the vault.
 const USER_NAME = process.env.PB_USER_NAME || 'user'
 const RP_NAME = process.env.COFFRE_RP_NAME || `Coffre ${USER_NAME}`
-const SESSION_MS = 15 * 60 * 1000
 const COOKIE = 'coffre_session'
 
 /* ---------------------------- in-memory state ---------------------------- */
 
 /* Sessions and challenges live in memory: a restart of the service asks for a
-   passkey touch again, nothing more. */
-const sessions = new Map()      // token -> { expire, via }
+   passkey touch again, nothing more. A session has no idle limit: the vault opened
+   by a passkey stays open until it is closed (the user's choice, 02/12). */
+const sessions = new Map()      // token -> { via }
 const challenges = new Map()    // challenge -> { usage, expire }
 const failures = new Map()      // key -> [timestamps] (failed TOTP and backup codes)
 
 function cleanup () {
   const now = Date.now()
-  for (const [k, v] of sessions) if (v.expire < now) sessions.delete(k)
   for (const [k, v] of challenges) if (v.expire < now) challenges.delete(k)
 }
 
@@ -90,7 +89,7 @@ function readCookie (req) {
 
 function openSession (res, via) {
   const token = aleatoire(32)
-  sessions.set(token, { expire: Date.now() + SESSION_MS, via })
+  sessions.set(token, { via })
   const secure = ORIGINE.startsWith('https:') ? '; Secure' : ''
   res.append('set-cookie', `${COOKIE}=${token}; Path=/api/coffre; HttpOnly; SameSite=Strict${secure}`)
   return token
@@ -98,10 +97,7 @@ function openSession (res, via) {
 
 function sessionFor (req) {
   const j = readCookie(req)
-  const s = j && sessions.get(j)
-  if (!s || s.expire < Date.now()) return null
-  s.expire = Date.now() + SESSION_MS    // sliding
-  return s
+  return (j && sessions.get(j)) || null
 }
 
 function requireSession (req, res, next) {
@@ -227,7 +223,7 @@ coffre.get('/etat', w((req, res) => {
     recuperation: recuperation(),
     ...(s ? {
       passkeys: readPasskeys().map(p => ({ id: p.id, nom: p.nom, cree_le: p.cree_le, vu_le: p.vu_le })),
-      enAttente: cdb.prepare("SELECT COUNT(*) n FROM demandes WHERE etat = 'attente'").get().n
+      cleServeur: !!cleServeur()
     } : {})
   })
 }))
@@ -508,6 +504,13 @@ s.put('/sequestre', w((req, res) => {
   res.json({ ok: true })
 }))
 
+/* The page hands over the vault key it holds, once, so that the agents can use the
+   accounts (comptes.js). */
+s.put('/cle-serveur', w((req, res) => {
+  poserCleServeur(req.body?.cle)
+  res.json({ ok: true })
+}))
+
 s.get('/enveloppe/secours', w((req, res) => res.json({ enveloppe: enveloppe('secours', 'secours') })))
 
 s.get('/appareil/:id', w((req, res) => {
@@ -570,65 +573,7 @@ s.put('/elements/:id', w((req, res) => {
 }))
 
 s.delete('/elements/:id', w((req, res) => {
-  const id = Number(req.params.id)
-  const slugs = cdb.prepare('SELECT slug FROM partages WHERE element_id = ?').all(id).map(r => r.slug)
-  cdb.prepare('DELETE FROM elements WHERE id = ?').run(id)
-  for (const slug of slugs) noter('user', slug, 'partage retire', 'element supprime')
-  res.json({ ok: true })
-}))
-
-/* --- what is entrusted to the agents --- */
-
-const SLUG = /^[a-z0-9][a-z0-9-]{0,47}$/
-
-function cleanHosts (hotes) {
-  const l = (Array.isArray(hotes) ? hotes : String(hotes || '').split(/[\s,]+/))
-    .map(h => String(h).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''))
-    .filter(Boolean)
-  for (const h of l) if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(h)) throw new Error(`hote invalide : ${h}`)
-  return [...new Set(l)]
-}
-
-s.get('/partages', w((req, res) => {
-  const l = cdb.prepare('SELECT slug, element_id, titre, mode, hotes, noms_champs, modifie_le FROM partages ORDER BY slug').all()
-  res.json({ partages: l.map(p => ({ ...p, hotes: JSON.parse(p.hotes), noms_champs: JSON.parse(p.noms_champs) })) })
-}))
-
-s.put('/partages/:slug', w((req, res) => {
-  const slug = req.params.slug
-  if (!SLUG.test(slug)) throw new Error('nom pour les agents : minuscules, chiffres et tirets')
-  const { element_id: elementId, titre, mode, hotes, champs, ancien } = req.body || {}
-  if (!['libre', 'accord'].includes(mode)) throw new Error('mode : libre ou accord')
-  const cleanFields = {}
-  for (const [k, v] of Object.entries(champs || {})) {
-    if (!/^[a-z][a-z0-9_]{0,23}$/.test(k)) throw new Error(`nom de champ invalide : ${k}`)
-    if (typeof v === 'string' && v) cleanFields[k] = v
-  }
-  if (!Object.keys(cleanFields).length) throw new Error('rien a confier')
-  const h = cleanHosts(hotes)
-  const existing = cdb.prepare('SELECT element_id FROM partages WHERE slug = ?').get(slug)
-  if (existing && existing.element_id !== Number(elementId)) throw new Error(`le nom ${slug} est deja pris par un autre element`)
-  cdb.transaction(() => {
-    // Renaming an element's share: the old name disappears, and its grants with it.
-    if (ancien && ancien !== slug) {
-      cdb.prepare('DELETE FROM partages WHERE slug = ? AND element_id = ?').run(ancien, Number(elementId))
-      revoquer(ancien)
-    }
-    cdb.prepare(`INSERT INTO partages (slug, element_id, titre, mode, hotes, noms_champs, champs, modifie_le)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                 ON CONFLICT(slug) DO UPDATE SET titre = excluded.titre, mode = excluded.mode, hotes = excluded.hotes,
-                 noms_champs = excluded.noms_champs, champs = excluded.champs, modifie_le = excluded.modifie_le`)
-      .run(slug, Number(elementId) || null, String(titre || '').slice(0, 100), mode, JSON.stringify(h),
-        JSON.stringify(Object.keys(cleanFields)), sceller(cleanFields), Date.now())
-  })()
-  noter('user', slug, existing ? 'partage modifie' : 'partage cree', `${mode}, ${h.join(' ') || 'aucun hote'}`)
-  res.json({ ok: true, hotes: h })
-}))
-
-s.delete('/partages/:slug', w((req, res) => {
-  cdb.prepare('DELETE FROM partages WHERE slug = ?').run(req.params.slug)
-  revoquer(req.params.slug)
-  noter('user', req.params.slug, 'partage retire')
+  cdb.prepare('DELETE FROM elements WHERE id = ?').run(Number(req.params.id))
   res.json({ ok: true })
 }))
 
@@ -659,30 +604,4 @@ s.post('/ajouts/:id/refuser', w((req, res) => {
   cdb.prepare("UPDATE ajouts SET etat = 'refuse' WHERE id = ? AND etat = 'attente'").run(req.params.id)
   noter('user', null, 'appareil refuse', req.params.id.slice(0, 6))
   res.json({ ok: true })
-}))
-
-/* --- agent requests: granting requires a NEW touch --- */
-
-s.get('/demandes', w((req, res) => res.json({ demandes: listeDemandes() })))
-
-s.post('/demandes/:id/options', w(async (req, res) => {
-  res.json(await authenticationOptions(`accord:${Number(req.params.id)}`))
-}))
-
-s.post('/demandes/:id/accord', w(async (req, res) => {
-  const id = Number(req.params.id)
-  await verifyTouch(req.body?.reponse, `accord:${id}`)
-  res.json(decider(id, true, req.body?.minutes))
-}))
-
-s.post('/demandes/:id/refus', w((req, res) => res.json(decider(Number(req.params.id), false))))
-
-s.post('/acces/revoquer', w((req, res) => {
-  revoquer(req.body?.slug || null)
-  noter('user', req.body?.slug || null, 'acces revoques')
-  res.json({ ok: true })
-}))
-
-s.get('/journal', w((req, res) => {
-  res.json({ journal: cdb.prepare('SELECT ts, client, slug, geste, detail, ok FROM journal ORDER BY id DESC LIMIT 300').all() })
 }))

@@ -5,13 +5,13 @@
  * What this script proves, in order:
  *  1. the setup (authenticator app + passkey) then the first opening, which
  *     hands out the backup key;
- *  2. a saved item exists in the database ONLY encrypted;
- *  3. a secret shared in free mode is used by an agent through coffre_http, and
- *     the value comes back masked; towards a site that is not allowed, refused;
+ *  2. a saved account exists in the database ONLY encrypted, and the server
+ *     holds its own sealed copy of the vault key;
+ *  3. every account is used by an agent through coffre_http without asking, the
+ *     value comes back masked; towards another site than the account's, refused;
  *  4. /valeur only goes out to a local client;
  *  5. the MCP lists, and never contains the value;
- *  6. a secret in consent mode is refused, requested, granted by a passkey touch
- *     in the screen, then usable;
+ *  6. a second account is usable at once by every agent; a wrong key is refused;
  *  7. closing then reopening with the passkey returns the items (PRF really reopens);
  *  8. the backup key + the app code reopen too;
  *  9. importing a Passky export;
@@ -43,6 +43,7 @@ mkdirSync(SHOTS, { recursive: true })
 await import('../server/index.js')
 const { cdb } = await import('../server/vault/db.js')
 const { totp, ouvrir } = await import('../server/vault/crypto.js')
+const { comptes, domaineDe } = await import('../server/vault/comptes.js')
 const readSetting = cle => cdb.prepare('SELECT valeur FROM reglages WHERE cle = ?').get(cle)?.valeur ?? null
 
 let ko = 0
@@ -126,7 +127,7 @@ const agent = (token, path, payload, verb = 'POST') => fetch(`${ORIGIN}/coffre-a
 const GROK = 'jeton-grok-test'; const CLAUDE = 'jeton-claude-test'
 
 const FREE_PASSWORD = 'Tr3s-Secret-Libre-4821'
-const GRANTED_PASSWORD = 'Tr3s-Secret-Accord-9917'
+const SECOND_PASSWORD = 'Tr3s-Secret-Deux-9917'
 
 try {
   await cdp()
@@ -138,7 +139,7 @@ try {
 
   await send('Page.navigate', { url: `${ORIGIN}/?t=jeton-test` })
   await waitFor('!!document.querySelector("[title^=\\"Les mots de passe\\"]")', 'la barre laterale')
-  await clickTitle('Les mots de passe, et ce qui est confié aux agents')
+  await clickTitle('Les mots de passe')
 
   /* 1. setup */
   await waitFor('!!document.querySelector(".cofqr svg")', 'le QR de l\'appli')
@@ -154,14 +155,17 @@ try {
   let backupKey = seq ? ouvrir(seq).cle : ''
   ok(/^([A-Z2-7]{4}-){7}[A-Z2-7]{4}$/.test(backupKey) && !(await labelText()).includes(backupKey), 'clé de secours au séquestre dès la création, jamais affichée')
 
-  /* 2. one item, shared in free mode */
+  /* 0. the domain an account may travel to */
+  const domains = [['https://www.ovh.com/manager/', 'ovh.com'], ['eu.api.ovh.com', 'ovh.com'], ['https://moi.github.io/x', 'moi.github.io'],
+    ['bbc.co.uk', 'bbc.co.uk'], ['https://login.bbc.co.uk', 'bbc.co.uk'], ['', ''], ['192.168.1.4', '192.168.1.4']]
+  ok(domains.every(([u, d]) => domaineDe(u) === d), 'domaine permis tiré de l\'URL', domains.filter(([u, d]) => domaineDe(u) !== d).map(([u]) => `${u} -> ${domaineDe(u)}`).join(', '))
+
+  /* 2. one account */
   await clickTitle('Nouvel élément')
-  await fieldLabel('Titre', 'Echo libre')
-  await fieldLabel('Site', 'httpbin.org')
+  await fieldLabel('Nom', 'Echo libre')
+  await fieldLabel('URL', 'httpbin.org')
   await fieldLabel('Identifiant', 'user@test')
   await fieldLabel('Mot de passe', FREE_PASSWORD)
-  await click("Les agents peuvent s'en servir")
-  await click('Libre')
   await capture('3-fiche-edition', 1280)
   await click('Enregistrer')
   await waitFor('document.querySelector(".cofiche h2")?.textContent === "Echo libre" && !document.querySelector(".cofiche input")', 'la fiche enregistree')
@@ -169,8 +173,10 @@ try {
   await capture('4-fiche-tel', 400)
   const dump = JSON.stringify(cdb.prepare('SELECT * FROM elements').all())
   ok(!dump.includes(FREE_PASSWORD) && !dump.includes('user@test') && !dump.includes('httpbin'), 'en base : rien en clair dans elements')
-  const part = cdb.prepare("SELECT * FROM partages WHERE slug = 'echo-libre'").get()
-  ok(part && part.mode === 'libre' && !part.champs.includes(FREE_PASSWORD), 'partage chiffré par la clé maître', part?.hotes)
+  const serverCopy = readSetting('cle_serveur')
+  ok(!!serverCopy && !serverCopy.includes(FREE_PASSWORD), 'copie de la clé du coffre scellée sur le serveur')
+  const seen = comptes().find(x => x.slug === 'echo-libre')
+  ok(seen?.domaine === 'httpbin.org' && seen?.champs.mdp === FREE_PASSWORD, 'le serveur ouvre le compte avec sa copie', seen?.domaine)
 
   /* 3. coffre_http */
   let r = await agent(GROK, '/http', { url: 'https://httpbin.org/anything?x={{coffre:echo-libre.mdp}}', en_tetes: { 'X-Secret': '{{coffre:echo-libre.mdp}}' } })
@@ -211,35 +217,28 @@ try {
   const init = await mcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } })
   ok(init.result?.serverInfo?.name === 'coffre', 'MCP initialize')
   const toolList = await mcp('tools/list')
-  ok(['coffre_lister', 'coffre_demander', 'coffre_http'].every(n => toolList.result?.tools?.some(t => t.name === n)), 'MCP : trois outils')
+  const toolNames = (toolList.result?.tools || []).map(t => t.name).sort().join(',')
+  ok(toolNames === 'coffre_http,coffre_lister', 'MCP : deux outils', toolNames)
   const listing = await mcp('tools/call', { name: 'coffre_lister', arguments: {} })
   ok(listing.result?.content?.[0]?.text.includes('echo-libre') && !JSON.stringify(listing).includes(FREE_PASSWORD), 'coffre_lister sans valeur')
   const viaMcp = await mcp('tools/call', { name: 'coffre_http', arguments: { url: 'https://httpbin.org/anything', en_tetes: { Authorization: 'Bearer {{coffre:echo-libre.mdp}}' } } })
   ok(!viaMcp.result?.isError && !JSON.stringify(viaMcp).includes(FREE_PASSWORD), 'coffre_http par MCP, masqué')
 
-  /* 6. consent mode */
+  /* 6. a second account: every agent uses it at once */
   await clickTitle('Nouvel élément')
-  await fieldLabel('Titre', 'Echo accord')
-  await fieldLabel('Site', 'https://httpbin.org/login')
-  await fieldLabel('Mot de passe', GRANTED_PASSWORD)
-  await fieldLabel('Dossier', 'Clients')
-  await click("Les agents peuvent s'en servir")
+  await fieldLabel('Nom', 'Echo deux')
+  await fieldLabel('URL', 'https://httpbin.org/login')
+  await fieldLabel('Mot de passe', SECOND_PASSWORD)
   await click('Enregistrer')
-  await waitFor('document.querySelector(".cofiche h2")?.textContent === "Echo accord" && !document.querySelector(".cofiche input")', 'la fiche accord')
-  r = await agent(GROK, '/http', { url: 'https://httpbin.org/anything', en_tetes: { 'X-S': '{{coffre:echo-accord.mdp}}' } })
-  ok(r.statut === 400 && /accord/.test(r.j.error), 'accord : refusé avant la demande')
-  r = await agent(GROK, '/demandes', { secret: 'echo-accord', raison: 'test de bout en bout', minutes: 15 })
-  ok(r.j.etat === 'attente', 'demande posée')
-  await click('Agents')
-  await waitFor('document.querySelector(".cofdem")?.innerText.includes("grok")', 'la demande a l\'ecran')
-  await capture('5-demande', 1280)
-  await capture('5-demande-tel', 400)
-  await click('Accorder')
-  await waitFor('document.querySelector(".cof")?.innerText.includes("Accès ouverts") && !document.querySelector(".cofdem")', 'l\'accord')
-  r = await agent(GROK, '/http', { url: 'https://httpbin.org/anything', en_tetes: { 'X-S': '{{coffre:echo-accord.mdp}}' } })
-  ok(r.statut === 200 && !JSON.stringify(r.j).includes(GRANTED_PASSWORD), 'accord : utilisable après la touche, masqué')
-  r = await agent(CLAUDE, '/http', { url: 'https://httpbin.org/anything', en_tetes: { 'X-S': '{{coffre:echo-accord.mdp}}' } })
-  ok(r.statut === 400, "l'accord vaut pour grok seul, pas pour claude")
+  await waitFor('document.querySelector(".cofiche h2")?.textContent === "Echo deux" && !document.querySelector(".cofiche input")', 'le second compte')
+  for (const [who, tok] of [['grok', GROK], ['claude', CLAUDE]]) {
+    r = await agent(tok, '/http', { url: 'https://httpbin.org/anything', en_tetes: { 'X-S': '{{coffre:echo-deux.mdp}}' } })
+    ok(r.statut === 200 && r.j.statut === 200 && !JSON.stringify(r.j).includes(SECOND_PASSWORD), `${who} s'en sert sans demander, masqué`)
+  }
+  r = await agent(GROK, '/http', { url: 'https://httpbin.org/anything', en_tetes: { 'X-S': '{{coffre:inconnu.mdp}}' } })
+  ok(r.statut === 400 && /coffre_lister/.test(r.j.error), 'compte inconnu : refusé')
+  const wrongKey = await js(`fetch('/api/coffre/cle-serveur', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json', authorization: 'Bearer jeton-test' }, body: JSON.stringify({ cle: 'A'.repeat(43) }) }).then(r => r.status)`)
+  ok(wrongKey === 400 && readSetting('cle_serveur') === serverCopy, 'une mauvaise clé du coffre est refusée')
 
   /* 7. close, reopen with the passkey */
   await click('Coffre')
@@ -396,7 +395,7 @@ try {
 
   ok(cdb.prepare('SELECT COUNT(*) n FROM journal').get().n > 5, 'journal tenu', `${cdb.prepare('SELECT COUNT(*) n FROM journal').get().n} lignes`)
   const leak = JSON.stringify(cdb.prepare('SELECT * FROM journal').all())
-  ok(![FREE_PASSWORD, GRANTED_PASSWORD].some(m => leak.includes(m)), 'journal : aucune valeur')
+  ok(![FREE_PASSWORD, SECOND_PASSWORD].some(m => leak.includes(m)), 'journal : aucune valeur')
 } catch (e) {
   ko++
   console.log('  KO  ', e.message)

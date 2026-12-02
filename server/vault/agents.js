@@ -1,27 +1,29 @@
 /**
- * What the agents (a local Claude Code, any remote MCP client) can do with the secrets
- * the user has entrusted to them: USE them, never read them.
+ * What the agents (a local Claude Code, any remote MCP client) can do with the
+ * accounts of the vault: USE them, never read them. Every account is open to every
+ * agent: none is private, and nothing asks the user first.
  *
  * Like `op run` at 1Password: the agent writes a reference
- * ({{coffre:ovh-api.mdp}}), the server replaces it at call time, and what comes
+ * ({{coffre:ovh.mdp}}), the server replaces it at call time, and what comes
  * back to the agent has been through the mask. A value returned in clear to a model
  * would leave for the model provider, and would stay there in the logs.
  *
- * Three doors, a single access logic (`accesOuvert`):
- * - the MCP (mcp.js): list, request, call a site with coffre_http;
+ * Three doors:
+ * - the MCP (mcp.js): list, call a site with coffre_http;
  * - the /coffre-agents/* route over HTTP, for the same thing;
  * - /coffre-agents/valeur, for the `coffre run` command: local only, local client
  *   only. The secret leaves in the command's environment, not in the conversation.
  *
- * Each entrusted secret carries its mode: `libre` (without asking, journaled) or
- * `accord` (a passkey touch from the user, for fifteen minutes by default).
+ * An account's secrets only travel to the domain of its URL (subdomains included,
+ * comptes.js `domaineDe`). Every use is written to the journal, never a value.
  */
 import express from 'express'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import { cdb, noter } from './db.js'
-import { ouvrir, egal } from './crypto.js'
+import { noter } from './db.js'
+import { egal } from './crypto.js'
+import { comptes, compte, cleServeur } from './comptes.js'
 import { routeMcp } from './mcp.js'
 
 /* ------------------------------ configuration ------------------------------ */
@@ -50,45 +52,31 @@ function clientDe (token) {
 /** The clients that run ON the server and can receive a value for `coffre run`. */
 const LOCAL_CLIENTS = () => (readEnv().COFFRE_CLIENTS_LOCAUX || 'claude').split(',').map(s => s.trim()).filter(Boolean)
 
-// The public address: the first of COFFRE_ORIGIN (see human.js).
-const ORIGIN = () => (process.env.COFFRE_ORIGIN || `https://${process.env.COFFRE_RP_ID || 'localhost'}`).split(',')[0].trim()
-const USER_NAME = process.env.PB_USER_NAME || "l'utilisateur"
-const DEFAULT_MINUTES = 15
-const MAX_MINUTES = 12 * 60
 
 /* --------------------------------- access --------------------------------- */
 
-export const partage = slug => cdb.prepare('SELECT * FROM partages WHERE slug = ?').get(String(slug || ''))
+const USER_NAME = process.env.PB_USER_NAME || "l'utilisateur"
 
-function activeGrant (slug, client) {
-  return cdb.prepare(`SELECT * FROM demandes WHERE slug = ? AND client = ? AND etat = 'accorde' AND expire_le > ?
-                      ORDER BY expire_le DESC LIMIT 1`).get(slug, client, Date.now()) || null
+/** What an agent sees of the vault: names, fields, domain. No value. */
+export function lister () {
+  return comptes().map(c => ({
+    secret: c.slug,
+    titre: c.titre,
+    champs: Object.keys(c.champs),
+    hotes_permis: c.domaine ? [c.domaine] : []
+  }))
 }
 
-export function accesOuvert (slug, client) {
-  const p = partage(slug)
-  if (!p) return { ok: false, raison: `aucun secret « ${slug} » confié aux agents` }
-  if (p.mode === 'libre') return { ok: true, p }
-  const a = activeGrant(slug, client)
-  if (a) return { ok: true, p, jusqua: a.expire_le }
-  return { ok: false, p, raison: `« ${slug} » demande l'accord de ${USER_NAME} : appelle coffre_demander d'abord` }
+function usable (slug) {
+  const c = compte(slug)
+  if (!c) {
+    const why = cleServeur()
+      ? `aucun compte « ${slug} » dans le coffre : coffre_lister donne les noms`
+      : `le coffre n'est pas encore ouvert sur le serveur : ${USER_NAME} doit l'ouvrir une fois dans l'appli`
+    return { ok: false, raison: why }
+  }
+  return { ok: true, c }
 }
-
-export function lister (client) {
-  return cdb.prepare('SELECT slug, titre, mode, hotes, noms_champs FROM partages ORDER BY slug').all().map(p => {
-    const a = p.mode === 'accord' ? activeGrant(p.slug, client) : null
-    return {
-      secret: p.slug,
-      titre: p.titre,
-      mode: p.mode,
-      champs: JSON.parse(p.noms_champs),
-      hotes_permis: JSON.parse(p.hotes),
-      acces: p.mode === 'libre' ? 'ouvert' : a ? `accordé jusqu'à ${clockTime(a.expire_le)}` : 'à demander'
-    }
-  })
-}
-
-const clockTime = ts => new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' })
 
 /** A message to the user on Telegram (health bot). False if nobody could be warned. */
 export async function telegram (msg) {
@@ -106,69 +94,6 @@ export async function telegram (msg) {
     })
     return r.ok
   } catch { return false }
-}
-
-function notify (d, p) {
-  return telegram(`🔐 ${d.client} demande « ${p.titre || p.slug} » pour ${d.minutes} min` +
-    (d.raison ? `\nPourquoi : ${d.raison}` : '') +
-    `\n\nAccorder ou refuser : ${ORIGIN()}/?coffre=demandes`)
-}
-
-export async function demander (client, slug, raison, minutes) {
-  const p = partage(slug)
-  if (!p) return { etat: 'inconnu', message: `Aucun secret « ${slug} » n'est confié aux agents. coffre_lister donne ceux qui existent.` }
-  if (p.mode === 'libre') return { etat: 'accorde', message: `« ${slug} » est en accès libre, pas besoin d'accord.` }
-  const a = activeGrant(slug, client)
-  if (a) return { etat: 'accorde', jusqua: clockTime(a.expire_le), message: `Accès déjà accordé jusqu'à ${clockTime(a.expire_le)}.` }
-  const pending = cdb.prepare("SELECT * FROM demandes WHERE slug = ? AND client = ? AND etat = 'attente' AND cree_le > ?")
-    .get(slug, client, Date.now() - 60 * 60 * 1000)
-  if (pending) return { etat: 'attente', demande: pending.id, message: `Une demande attend déjà la réponse de ${USER_NAME}. Rappelle coffre_demander pour savoir où elle en est.` }
-  const m = Math.min(MAX_MINUTES, Math.max(1, Number(minutes) || DEFAULT_MINUTES))
-  const id = Number(cdb.prepare('INSERT INTO demandes (slug, client, raison, minutes, cree_le) VALUES (?, ?, ?, ?, ?)')
-    .run(slug, client, String(raison || '').slice(0, 300), m, Date.now()).lastInsertRowid)
-  const d = cdb.prepare('SELECT * FROM demandes WHERE id = ?').get(id)
-  const notified = await notify(d, p)
-  noter(client, slug, 'demande', `${m} min${raison ? ', ' + raison : ''}${notified ? '' : ' (Telegram injoignable)'}`)
-  return {
-    etat: 'attente',
-    demande: id,
-    message: notified
-      ? `Demande envoyée à ${USER_NAME} sur Telegram, validée avec sa passkey ; rappelle coffre_demander pour savoir où elle en est.`
-      : `Demande posée, mais Telegram n'a pas répondu : ${USER_NAME} la verra dans le coffre de l'application.`
-  }
-}
-
-export function decider (id, granted, minutes) {
-  const d = cdb.prepare('SELECT * FROM demandes WHERE id = ?').get(id)
-  if (!d) throw new Error('demande introuvable')
-  if (d.etat !== 'attente') throw new Error(`demande deja ${d.etat}`)
-  const now = Date.now()
-  if (granted) {
-    const m = Math.min(MAX_MINUTES, Math.max(1, Number(minutes) || d.minutes))
-    cdb.prepare("UPDATE demandes SET etat = 'accorde', minutes = ?, decide_le = ?, expire_le = ? WHERE id = ?")
-      .run(m, now, now + m * 60000, id)
-    noter('user', d.slug, 'accord', `${d.client}, ${m} min`)
-  } else {
-    cdb.prepare("UPDATE demandes SET etat = 'refuse', decide_le = ? WHERE id = ?").run(now, id)
-    noter('user', d.slug, 'refus', d.client)
-  }
-  return { ok: true }
-}
-
-export function revoquer (slug) {
-  const now = Date.now()
-  const q = slug
-    ? cdb.prepare("UPDATE demandes SET etat = 'expire', expire_le = ? WHERE slug = ? AND etat IN ('accorde', 'attente')").run(now, slug)
-    : cdb.prepare("UPDATE demandes SET etat = 'expire', expire_le = ? WHERE etat IN ('accorde', 'attente')").run(now)
-  return q.changes
-}
-
-export function listeDemandes () {
-  const now = Date.now()
-  cdb.prepare("UPDATE demandes SET etat = 'expire' WHERE etat = 'attente' AND cree_le < ?").run(now - 24 * 60 * 60 * 1000)
-  return cdb.prepare(`SELECT d.*, p.titre FROM demandes d LEFT JOIN partages p ON p.slug = d.slug
-                      ORDER BY (d.etat = 'attente') DESC, d.id DESC LIMIT 50`).all()
-    .map(d => ({ ...d, actif: d.etat === 'accorde' && d.expire_le > now }))
 }
 
 /* ------------------------------ coffre_http ------------------------------ */
@@ -216,17 +141,17 @@ export async function appelHttp (client, { methode = 'GET', url, en_tetes: heade
   const replacements = new Map()
   const sharedSlugs = new Set()
   for (const [ref, { slug, champ }] of refs) {
-    const a = accesOuvert(slug, client)
+    const a = usable(slug)
     if (!a.ok) { noter(client, slug, 'http', `refusé : ${a.raison}`, false); throw new Error(a.raison) }
-    const hotes = JSON.parse(a.p.hotes)
-    if (!hostAllowed(host, hotes)) {
-      noter(client, slug, 'http', `refusé : ${host} hors des hôtes permis`, false)
-      throw new Error(`« ${slug} » ne peut partir que vers ${hotes.join(', ') || '(aucun hôte permis, à régler par ${NOM})'}, pas vers ${host}`)
+    if (!a.c.domaine || !hostAllowed(host, [a.c.domaine])) {
+      noter(client, slug, 'http', `refusé : ${host} hors de ${a.c.domaine || '(pas de site)'}`, false)
+      throw new Error(a.c.domaine
+        ? `« ${slug} » ne peut partir que vers ${a.c.domaine} (le site du compte), pas vers ${host}`
+        : `« ${slug} » n'a pas de site dans le coffre : coffre_http ne sait pas où il a le droit d'aller`)
     }
-    const champs = ouvrir(a.p.champs)
-    if (!(champ in champs)) throw new Error(`« ${slug} » n'a pas de champ ${champ} (champs : ${Object.keys(champs).join(', ')})`)
-    replacements.set(ref, champs[champ])
-    hiddenValues.push(...Object.values(champs))
+    if (!(champ in a.c.champs)) throw new Error(`« ${slug} » n'a pas de champ ${champ} (champs : ${Object.keys(a.c.champs).join(', ') || 'aucun'})`)
+    replacements.set(ref, a.c.champs[champ])
+    hiddenValues.push(...Object.values(a.c.champs))
     sharedSlugs.add(slug)
   }
   const sub = t => { let s = String(t); for (const [r, v] of replacements) s = s.split(r).join(v); return s }
@@ -272,8 +197,7 @@ const w = fn => async (req, res) => {
 }
 
 agents.all('/mcp', (req, res) => routeMcp(req, res))
-agents.get('/secrets', w(req => ({ secrets: lister(req.client) })))
-agents.post('/demandes', w(req => demander(req.client, req.body?.secret, req.body?.raison, req.body?.minutes)))
+agents.get('/secrets', w(() => ({ secrets: lister() })))
 agents.post('/http', w(req => appelHttp(req.client, req.body || {})))
 
 /* The value itself, for `coffre run`. Three locks: a local client, a connection
@@ -289,10 +213,10 @@ agents.post('/valeur', w(req => {
     throw new Error('la valeur ne sort que vers une commande sur le serveur')
   }
   const { secret, champ } = req.body || {}
-  const a = accesOuvert(secret, req.client)
+  const a = usable(secret)
   if (!a.ok) { noter(req.client, secret, 'valeur', `refusé : ${a.raison}`, false); throw new Error(a.raison) }
-  const champs = ouvrir(a.p.champs)
-  if (!(champ in champs)) throw new Error(`« ${secret} » n'a pas de champ ${champ} (champs : ${Object.keys(champs).join(', ')})`)
+  const champs = a.c.champs
+  if (!(champ in champs)) throw new Error(`« ${secret} » n'a pas de champ ${champ} (champs : ${Object.keys(champs).join(', ') || 'aucun'})`)
   // The command is journaled through the mask: it may contain the value itself.
   const commande = req.body?.commande ? ' : ' + masquer(String(req.body.commande).slice(0, 200), Object.values(champs)).slice(0, 120) : ''
   noter(req.client, secret, 'valeur', `coffre run, champ ${champ}${commande}`)

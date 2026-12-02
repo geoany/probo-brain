@@ -102,8 +102,6 @@ export default function App () {
   const [token, setTok] = useState(() => bootToken())
   // The opening screen is today's day.
   const [view, setViewRaw] = useState(() => vaultRequested() ? 'coffre' : 'day')   // week | day | inbox | chat | kb | coffre
-  // The link for agent access requests (Telegram) opens the vault on the Agents tab.
-  const [vaultOn, setVaultOn] = useState(() => vaultRequested() ? (vaultRequested() === 'demandes' ? 'agents' : 'coffre') : null)
   const [state, setState] = useState(null)
   /**
    * THE day being viewed, the only source of truth for navigation. The displayed
@@ -1162,7 +1160,7 @@ export default function App () {
         <Kb visible={view === 'kb'} onToast={setToast} />
         {/* The vault too: its key stays in memory from one screen to the next,
             until it closes automatically. */}
-        <Coffre visible={view === 'coffre'} onToast={setToast} ouvrirSur={vaultOn} onOuvert={() => setVaultOn(null)} />
+        <Coffre visible={view === 'coffre'} onToast={setToast} />
 
         {selection.size > 0 && view !== 'chat'
           ? (
@@ -1360,7 +1358,7 @@ function Sidebar ({ view, setView, state, onToday, open, onAssistant, chatOpen }
         <button className={`sitem${view === 'kb' ? ' on' : ''}`} onClick={() => setView('kb')} title="La base de connaissance">
           <span className="i"><IconGraph size={16} /></span><span className="lb">Knowledge</span>
         </button>
-        <button className={`sitem${view === 'coffre' ? ' on' : ''}`} onClick={() => setView('coffre')} title="Les mots de passe, et ce qui est confié aux agents">
+        <button className={`sitem${view === 'coffre' ? ' on' : ''}`} onClick={() => setView('coffre')} title="Les mots de passe">
           <span className="i"><IconCadenas size={16} /></span><span className="lb">Coffre</span>
         </button>
         <span className="navsep" />

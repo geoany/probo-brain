@@ -5,22 +5,22 @@ import {
   webauthnDispo, creerPasskey, toucher, cleCoffre, envelopperPrf, ouvrirPrf,
   nouvelleCleSecours, authSecours, envelopperSecours, ouvrirSecours,
   appareilLocal, nouvelAppareil, envelopperAppareil, ouvrirAppareil, oublierAppareil,
-  scellerElement, ouvrirElement, codeTotp, motDePasse,
+  scellerElement, ouvrirElement, motDePasse, b64u,
   paireAjout, codeAjout, envelopperPourAppareil, ouvrirDepuisTelephone
 } from './vault-crypto.js'
 import './vault.css'
 
 /**
- * The vault: the user's passwords, and what they entrust to the agents.
+ * The vault: the user's accounts (name, URL, login, password).
  *
  * A passkey touch opens it, with no master password: the vault key comes
- * out of the passkey itself (PRF), decryption happens here, and the
- * server only ever sees ciphertext (see vault-crypto.js and server/vault/).
+ * out of the passkey itself (PRF) and decryption happens here. The server
+ * receives ciphertext, plus once its own sealed copy of the vault key, so that
+ * every agent can use every account (see vault-crypto.js and server/vault/).
  * The authenticator app protects whatever opens one more door: adding a
  * passkey, removing one, the backup key.
  *
- * It locks itself after fifteen minutes without a gesture, or five minutes
- * in the background: the vault key is then forgotten from the page memory.
+ * Once open, it stays open until "Fermer", a reload or a service restart.
  */
 
 const S = ({ children, size = 16, ...rest }) => (
@@ -35,10 +35,6 @@ const IconDe = p => (<S {...p}><rect x="4.5" y="4.5" width="15" height="15" rx="
 const IconRecherche = p => (<S {...p}><circle cx="11" cy="11" r="6.5" /><path d="m20 20-3.6-3.6" /></S>)
 const IconRetour = p => (<S {...p}><path d="M19 12H5m0 0 6-6m-6 6 6 6" /></S>)
 const IconPlus = p => (<S {...p}><path d="M12 5.5v13M5.5 12h13" /></S>)
-const IconRobot = p => (<S {...p}><rect x="5" y="8" width="14" height="11" rx="3" /><path d="M12 4.5V8M9.5 13h0M14.5 13h0" strokeWidth="2.2" /></S>)
-
-const GESTURE_LIMIT = 15 * 60 * 1000
-const BACKGROUND_LIMIT = 5 * 60 * 1000
 
 async function c (method, path, body, httpHeaders = {}) {
   const r = await fetch(`/api/coffre${path}`, {
@@ -52,20 +48,20 @@ async function c (method, path, body, httpHeaders = {}) {
   return j
 }
 
-const empty = { titre: '', site: '', identifiant: '', mdp: '', totp: '', dossier: '', note: '', agents: null }
+const empty = { titre: '', site: '', identifiant: '', mdp: '' }
+/* An account keeps four fields; anything older (TOTP, folder, note) falls at the next save. */
+const fourFields = ({ titre = '', site = '', identifiant = '', mdp = '' }) => ({ titre, site, identifiant, mdp })
 
 const hostOf = site => {
   const s = String(site || '').trim()
   if (!s) return ''
   try { return new URL(/^https?:\/\//.test(s) ? s : `https://${s}`).hostname.replace(/^www\./, '') } catch { return '' }
 }
-const slugOf = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48)
 const when = ts => ts ? new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'
 const deviceName = () => /Android/i.test(navigator.userAgent) ? 'Téléphone' : /Windows/i.test(navigator.userAgent) ? 'PC Windows' : 'Appareil'
 const passkeyError = e => e?.name === 'NotAllowedError' ? 'Passkey annulée.' : e?.name === 'InvalidStateError' ? 'Cette passkey est déjà enregistrée.' : (e?.message || String(e))
 
-export default function Coffre ({ visible, onToast, ouvrirSur, onOuvert }) {
+export default function Coffre ({ visible, onToast }) {
   const [etat, setEtat] = useState(null)
   const [open, setOpen] = useState(false)
   const [elements, setElements] = useState([])
@@ -75,12 +71,9 @@ export default function Coffre ({ visible, onToast, ouvrirSur, onOuvert }) {
   const [backupToShow, setBackupToShow] = useState('')
   const [needsBackup, setNeedsBackup] = useState(null)   // null | 'session' | 'verrou' (lock)
   const vk = useRef(null)
-  const lastGesture = useRef(Date.now())
-  const hiddenAt = useRef(null)
 
   const reloadState = useCallback(() => c('GET', '/etat').then(setEtat).catch(e => setErreur(e.message)), [])
   useEffect(() => { if (visible) reloadState() }, [visible, reloadState])
-  useEffect(() => { if (ouvrirSur) { setTab(ouvrirSur); onOuvert?.() } }, [ouvrirSur, onOuvert])
 
   const lock = useCallback(() => {
     vk.current = null
@@ -89,29 +82,11 @@ export default function Coffre ({ visible, onToast, ouvrirSur, onOuvert }) {
     reloadState()
   }, [reloadState])
 
-  /* The automatic lock: fifteen minutes without a gesture, five in the background. */
-  useEffect(() => {
-    if (!open) return
-    const geste = () => { lastGesture.current = Date.now() }
-    const onVisibility = () => {
-      if (document.hidden) hiddenAt.current = Date.now()
-      else if (hiddenAt.current && Date.now() - hiddenAt.current > BACKGROUND_LIMIT) lock()
-    }
-    const t = setInterval(() => { if (Date.now() - lastGesture.current > GESTURE_LIMIT) lock() }, 20000)
-    window.addEventListener('pointerdown', geste); window.addEventListener('keydown', geste)
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      clearInterval(t)
-      window.removeEventListener('pointerdown', geste); window.removeEventListener('keydown', geste)
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
-  }, [open, lock])
-
   const load = useCallback(async () => {
     const { elements: list } = await c('GET', '/elements')
     const out = []
     for (const e of list) {
-      try { out.push({ id: e.id, modifie_le: e.modifie_le, ...empty, ...await ouvrirElement(vk.current, e) }) } catch { out.push({ id: e.id, ...empty, titre: '(illisible)', casse: true }) }
+      try { out.push({ id: e.id, modifie_le: e.modifie_le, ...fourFields(await ouvrirElement(vk.current, e)) }) } catch { out.push({ id: e.id, ...empty, titre: '(illisible)', casse: true }) }
     }
     setElements(out)
   }, [])
@@ -127,8 +102,9 @@ export default function Coffre ({ visible, onToast, ouvrirSur, onOuvert }) {
       const { part } = await c('POST', `/appareil/${a.id}`)
       await c('PUT', '/enveloppes', { type: 'appareil', ref: a.id, ...await envelopperAppareil(cle, a, part) })
     }
+    // The server keeps its own sealed copy of the key: the agents use the accounts with it.
+    if (!(await c('GET', '/etat')).cleServeur) await c('PUT', '/cle-serveur', { cle: b64u(cle.octets) })
     await load()
-    lastGesture.current = Date.now()
     setOpen(true); setNeedsBackup(null); setErreur('')
     reloadState()
   }, [load, reloadState])
@@ -231,7 +207,7 @@ export default function Coffre ({ visible, onToast, ouvrirSur, onOuvert }) {
     <div className="cof">
       <div className="cofbarre">
         <div className="seg">
-          {[['coffre', 'Coffre'], ['agents', `Agents${etat.enAttente ? ` · ${etat.enAttente}` : ''}`], ['journal', 'Journal'], ['reglages', 'Réglages']]
+          {[['coffre', 'Coffre'], ['reglages', 'Réglages']]
             .map(([k, list]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{list}</button>)}
         </div>
         <span className="cofesp" />
@@ -239,8 +215,6 @@ export default function Coffre ({ visible, onToast, ouvrirSur, onOuvert }) {
       </div>
       <AjoutsEnAttente vk={vk} onToast={onToast} />
       {tab === 'coffre' && <Liste elements={elements} vk={vk} onChange={load} onToast={onToast} />}
-      {tab === 'agents' && <Agents elements={elements} onToast={onToast} onEtat={reloadState} onVoir={() => setTab('coffre')} />}
-      {tab === 'journal' && <Journal />}
       {tab === 'reglages' && <Reglages etat={etat} vk={vk} elements={elements} onEtat={reloadState} onCharger={load} onToast={onToast} onGarderSecours={keepBackup} />}
     </div>
   )
@@ -537,8 +511,8 @@ function Liste ({ elements, vk, onChange, onToast }) {
   const filtered = useMemo(() => {
     const m = q.trim().toLowerCase()
     return elements
-      .filter(e => !m || [e.titre, e.site, e.identifiant, e.dossier, e.agents?.slug].some(x => String(x || '').toLowerCase().includes(m)))
-      .sort((a, b) => (a.dossier || '').localeCompare(b.dossier || '') || (a.titre || a.site).localeCompare(b.titre || b.site))
+      .filter(e => !m || [e.titre, e.site, e.identifiant].some(x => String(x || '').toLowerCase().includes(m)))
+      .sort((a, b) => (a.titre || a.site).localeCompare(b.titre || b.site))
   }, [elements, q])
   const el = chosen === 'neuf' ? { ...empty } : elements.find(e => e.id === chosen)
 
@@ -551,17 +525,13 @@ function Liste ({ elements, vk, onChange, onToast }) {
           <button className="btn ico sm nu" onClick={() => setChosen('neuf')} title="Nouvel élément"><IconPlus size={14} /></button>
         </div>
         <div className="cofitems">
-          {filtered.map((e, i) => (
-            <div key={e.id}>
-              {e.dossier && e.dossier !== filtered[i - 1]?.dossier ? <div className="cofdos">{e.dossier}</div> : null}
-              <button className={`cofitem${chosen === e.id ? ' on' : ''}`} onClick={() => setChosen(e.id)}>
-                <span className="cofav">{(e.titre || e.site || '?').slice(0, 1).toUpperCase()}</span>
-                <span className="coftx"><b>{e.titre || e.site || 'Sans titre'}</b><small>{e.identifiant || hostOf(e.site)}</small></span>
-                {e.agents ? <span className="tag" title="Confié aux agents"><IconRobot size={11} />{e.agents.mode}</span> : null}
-              </button>
-            </div>
+          {filtered.map(e => (
+            <button key={e.id} className={`cofitem${chosen === e.id ? ' on' : ''}`} onClick={() => setChosen(e.id)}>
+              <span className="cofav">{(e.titre || e.site || '?').slice(0, 1).toUpperCase()}</span>
+              <span className="coftx"><b>{e.titre || e.site || 'Sans nom'}</b><small>{e.identifiant || hostOf(e.site)}</small></span>
+            </button>
           ))}
-          {!elements.length ? <p className="cofdim cofpad">Le coffre est vide. Importe ton export Passky dans Réglages, ou ajoute un élément avec +.</p> : null}
+          {!elements.length ? <p className="cofdim cofpad">Le coffre est vide. Importe ton export Passky dans Réglages, ou ajoute un compte avec +.</p> : null}
         </div>
       </div>
       <div className="cofdetail">
@@ -581,22 +551,6 @@ function copy (secretText, onToast, what) {
     onToast?.(`${what} copié, effacé dans 30 s`)
     setTimeout(() => navigator.clipboard?.writeText('').catch(() => {}), 30000)
   }, () => onToast?.('Copie refusée par le navigateur'))
-}
-
-function CodeTotp ({ secret, onToast }) {
-  const [v, setV] = useState(null)
-  useEffect(() => {
-    let alive = true
-    const tic = () => codeTotp(secret).then(r => { if (alive) setV(r) }).catch(() => setV(null))
-    tic(); const t = setInterval(tic, 1000)
-    return () => { alive = false; clearInterval(t) }
-  }, [secret])
-  if (!v) return <span className="coferr">secret TOTP illisible</span>
-  return (
-    <button className="cofcode" onClick={() => copy(v.code, onToast, 'Code')} title="Copier le code">
-      {v.code.slice(0, 3)} {v.code.slice(3)}<small>{v.reste} s</small>
-    </button>
-  )
 }
 
 function Champ ({ label, valeur, secret, onToast, lien }) {
@@ -623,32 +577,13 @@ function Fiche ({ el, vk, onToast, onFermer, onEnregistre, onSupprime }) {
   const [erreur, setErreur] = useState('')
   const [occupe, setOccupe] = useState(false)
   const set = (k, v) => setF(x => ({ ...x, [k]: v }))
-  const setA = (k, v) => setF(x => ({ ...x, agents: { ...x.agents, [k]: v } }))
 
   const save = async () => {
     setOccupe(true); setErreur('')
     try {
-      const { id, modifie_le: _m, casse: _c, ...data } = f
-      if (data.agents) {
-        data.agents = { ...data.agents, slug: slugOf(data.agents.slug), champs: data.agents.champs?.length ? data.agents.champs : ['mdp'] }
-        if (!data.agents.slug) throw new Error('donne un nom pour les agents')
-      }
-      const sealed = await scellerElement(vk.current, data)
-      const nid = id || (await c('POST', '/elements', sealed)).ids[0]
-      if (id) await c('PUT', `/elements/${id}`, sealed)
-      const previous = el.agents?.slug
-      if (data.agents) {
-        const champs = Object.fromEntries(data.agents.champs.map(k => [k, data[k]]).filter(([, v]) => v))
-        const r = await c('PUT', `/partages/${data.agents.slug}`, {
-          element_id: nid, titre: data.titre || data.site, mode: data.agents.mode,
-          hotes: data.agents.hotes, champs, ancien: previous
-        })
-        if (r.hotes && JSON.stringify(r.hotes) !== JSON.stringify(data.agents.hotes)) {
-          await c('PUT', `/elements/${nid}`, await scellerElement(vk.current, { ...data, agents: { ...data.agents, hotes: r.hotes } }))
-        }
-      } else if (previous) {
-        await c('DELETE', `/partages/${previous}`)
-      }
+      const sealed = await scellerElement(vk.current, fourFields(f))
+      const nid = f.id || (await c('POST', '/elements', sealed)).ids[0]
+      if (f.id) await c('PUT', `/elements/${f.id}`, sealed)
       setEditing(false)
       await onEnregistre(nid)
     } catch (e) { setErreur(e.message) } finally { setOccupe(false) }
@@ -659,23 +594,13 @@ function Fiche ({ el, vk, onToast, onFermer, onEnregistre, onSupprime }) {
       <div className="cofiche">
         <div className="cofhaut">
           <button className="btn ico sm nu cofret" onClick={onFermer} title="Retour"><IconRetour size={15} /></button>
-          <h2>{el.titre || el.site || 'Sans titre'}</h2>
+          <h2>{el.titre || el.site || 'Sans nom'}</h2>
           <span className="cofesp" />
           <button className="btn sm" onClick={() => setEditing(true)}>Modifier</button>
         </div>
-        <Champ label="Site" valeur={el.site} lien onToast={onToast} />
+        <Champ label="URL" valeur={el.site} lien onToast={onToast} />
         <Champ label="Identifiant" valeur={el.identifiant} onToast={onToast} />
         <Champ label="Mot de passe" valeur={el.mdp} secret onToast={onToast} />
-        {el.totp ? <div className="cofchamp"><span className="coflb">Code</span><CodeTotp secret={el.totp} onToast={onToast} /></div> : null}
-        {el.note ? <div className="cofnote">{el.note}</div> : null}
-        {el.agents
-          ? <div className="cofagent">
-              <IconRobot size={14} />
-              <span>Confié aux agents sous <b>{el.agents.slug}</b>, {el.agents.mode === 'libre' ? 'en accès libre' : 'avec ton accord à chaque fois'}
-                {el.agents.hotes?.length ? `, vers ${el.agents.hotes.join(', ')}` : ', sans site permis (coffre_http refusera)'}.
-                Champs : {(el.agents.champs || []).join(', ')}. Référence : <code>{`{{coffre:${el.agents.slug}.${el.agents.champs?.[0] || 'mdp'}}}`}</code></span>
-            </div>
-          : null}
         <p className="cofdim cofpied">Modifié {when(el.modifie_le)}</p>
       </div>
     )
@@ -685,10 +610,10 @@ function Fiche ({ el, vk, onToast, onFermer, onEnregistre, onSupprime }) {
     <div className="cofiche">
       <div className="cofhaut">
         <button className="btn ico sm nu cofret" onClick={el.id ? () => { setF(el); setEditing(false) } : onFermer} title="Annuler"><IconClose size={14} /></button>
-        <h2>{el.id ? 'Modifier' : 'Nouvel élément'}</h2>
+        <h2>{el.id ? 'Modifier' : 'Nouveau compte'}</h2>
       </div>
-      <label className="coflab">Titre<input className="champ" value={f.titre} onChange={e => set('titre', e.target.value)} placeholder="Hébergeur perso" /></label>
-      <label className="coflab">Site<input className="champ" value={f.site} onChange={e => set('site', e.target.value)} placeholder="ovh.com" /></label>
+      <label className="coflab">Nom<input className="champ" value={f.titre} onChange={e => set('titre', e.target.value)} placeholder="OVH" /></label>
+      <label className="coflab">URL<input className="champ" value={f.site} onChange={e => set('site', e.target.value)} placeholder="ovh.com" /></label>
       <label className="coflab">Identifiant<input className="champ" value={f.identifiant} onChange={e => set('identifiant', e.target.value)} autoComplete="off" /></label>
       <label className="coflab">Mot de passe
         <span className="cofrang">
@@ -697,38 +622,6 @@ function Fiche ({ el, vk, onToast, onFermer, onEnregistre, onSupprime }) {
           <button className="btn ico" type="button" onClick={() => { set('mdp', motDePasse()); setShowPassword(true) }} title="Générer"><IconDe size={14} /></button>
         </span>
       </label>
-      <label className="coflab">Secret TOTP du compte (facultatif)<input className="champ cofmono" value={f.totp} onChange={e => set('totp', e.target.value.trim())} placeholder="JBSW Y3DP… ou otpauth://…" autoComplete="off" /></label>
-      <label className="coflab">Dossier<input className="champ" value={f.dossier} onChange={e => set('dossier', e.target.value)} placeholder="Clients, BdB, Perso…" /></label>
-      <label className="coflab">Note<textarea className="champ" rows={3} value={f.note} onChange={e => set('note', e.target.value)} /></label>
-
-      <label className="cofcase">
-        <input type="checkbox" checked={!!f.agents} onChange={e => set('agents', e.target.checked
-          ? { slug: slugOf(f.titre || hostOf(f.site)), mode: 'accord', hotes: hostOf(f.site) ? [hostOf(f.site)] : [], champs: ['mdp'] }
-          : null)} />
-        Les agents peuvent s'en servir (Claude, Grok…)
-      </label>
-      {f.agents ? (
-        <div className="cofagents">
-          <label className="coflab">Nom pour les agents<input className="champ cofmono" value={f.agents.slug} onChange={e => setA('slug', slugOf(e.target.value))} /></label>
-          <div className="coflab">Accès
-            <div className="seg">
-              <button type="button" className={f.agents.mode === 'accord' ? 'on' : ''} onClick={() => setA('mode', 'accord')}>Mon accord à chaque fois</button>
-              <button type="button" className={f.agents.mode === 'libre' ? 'on' : ''} onClick={() => setA('mode', 'libre')}>Libre</button>
-            </div>
-          </div>
-          <label className="coflab">Sites vers lesquels il peut partir (séparés par des espaces)
-            <input className="champ" value={(f.agents.hotes || []).join(' ')} onChange={e => setA('hotes', e.target.value.split(/[\s,]+/).filter(Boolean))} placeholder="api.ovh.com eu.api.ovh.com" />
-          </label>
-          <div className="coflab">Champs confiés
-            <span className="cofrang">
-              {[['identifiant', 'Identifiant'], ['mdp', 'Mot de passe']].map(([k, list]) => (
-                <label key={k} className="cofcase"><input type="checkbox" checked={(f.agents.champs || []).includes(k)}
-                  onChange={e => setA('champs', e.target.checked ? [...new Set([...(f.agents.champs || []), k])] : (f.agents.champs || []).filter(x => x !== k))} />{list}</label>
-              ))}
-            </span>
-          </div>
-        </div>
-      ) : null}
 
       {erreur ? <p className="coferr">{erreur}</p> : null}
       <div className="cofrang">
@@ -741,90 +634,6 @@ function Fiche ({ el, vk, onToast, onFermer, onEnregistre, onSupprime }) {
           : null}
         <span className="cofesp" />
         <button className="btn prim" disabled={occupe || !(f.titre || f.site)} onClick={save}>{occupe ? 'Chiffrement…' : 'Enregistrer'}</button>
-      </div>
-    </div>
-  )
-}
-
-/* ------------------------------ agents ------------------------------ */
-
-function Agents ({ elements, onToast, onEtat }) {
-  const [demandes, setDemandes] = useState([])
-  const [minutes, setMinutes] = useState({})
-  const [erreur, setErreur] = useState('')
-  const reload = useCallback(() => c('GET', '/demandes').then(r => setDemandes(r.demandes)).catch(e => setErreur(e.message)), [])
-  useEffect(() => { reload(); const t = setInterval(reload, 15000); return () => clearInterval(t) }, [reload])
-
-  const grant = async d => {
-    setErreur('')
-    try {
-      const o = await c('POST', `/demandes/${d.id}/options`)
-      const { reponse } = await toucher({ ...o, selPrf: undefined })
-      await c('POST', `/demandes/${d.id}/accord`, { reponse, minutes: minutes[d.id] || d.minutes })
-      onToast?.(`Accordé à ${d.client} pour ${minutes[d.id] || d.minutes} min`)
-      reload(); onEtat()
-    } catch (e) { setErreur(passkeyError(e)) }
-  }
-  const pending = demandes.filter(d => d.etat === 'attente')
-  const active = demandes.filter(d => d.actif)
-  const shared = elements.filter(e => e.agents)
-
-  return (
-    <div className="cofpage">
-      <h3>Demandes en attente</h3>
-      {!pending.length ? <p className="cofdim">Aucune.</p> : pending.map(d => (
-        <div key={d.id} className="cofdem">
-          <div><b>{d.client}</b> veut <b>{d.titre || d.slug}</b> <span className="cofdim">({when(d.cree_le)})</span>{d.raison ? <div className="cofdim">« {d.raison} »</div> : null}</div>
-          <div className="cofrang">
-            <div className="seg">
-              {[15, 60, 240].map(m => <button key={m} className={(minutes[d.id] || d.minutes) === m ? 'on' : ''} onClick={() => setMinutes(x => ({ ...x, [d.id]: m }))}>{m < 60 ? `${m} min` : `${m / 60} h`}</button>)}
-            </div>
-            <span className="cofesp" />
-            <button className="btn" onClick={() => c('POST', `/demandes/${d.id}/refus`).then(() => { reload(); onEtat() })}>Refuser</button>
-            <button className="btn prim" onClick={() => grant(d)}><IconCadenas size={14} />Accorder</button>
-          </div>
-        </div>
-      ))}
-      {erreur ? <p className="coferr">{erreur}</p> : null}
-
-      <h3>Accès ouverts</h3>
-      {!active.length ? <p className="cofdim">Aucun.</p> : (
-        <>
-          {active.map(d => <div key={d.id} className="cofligne"><b>{d.client}</b> · {d.titre || d.slug} · jusqu'à {new Date(d.expire_le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</div>)}
-          <button className="btn danger sm" onClick={() => c('POST', '/acces/revoquer', {}).then(() => { reload(); onToast?.('Tous les accès sont refermés') })}>Tout refermer</button>
-        </>
-      )}
-
-      <h3>Confié aux agents</h3>
-      {!shared.length
-        ? <p className="cofdim">Rien pour l'instant. Dans un élément, coche « Les agents peuvent s'en servir ».</p>
-        : shared.map(e => (
-          <div key={e.id} className="cofligne">
-            <code>{e.agents.slug}</code> · {e.titre || e.site} · <span className={`tag${e.agents.mode === 'libre' ? ' warn' : ''}`}>{e.agents.mode}</span> · {(e.agents.hotes || []).join(', ') || <span className="coferr">aucun site permis</span>}
-          </div>
-        ))}
-    </div>
-  )
-}
-
-function Journal () {
-  const [list, setList] = useState(null)
-  useEffect(() => { c('GET', '/journal').then(r => setList(r.journal)).catch(() => setList([])) }, [])
-  if (!list) return <div className="cofpage"><p className="cofdim">Chargement…</p></div>
-  return (
-    <div className="cofpage">
-      <div className="coftable">
-        <table>
-          <thead><tr><th>Quand</th><th>Qui</th><th>Secret</th><th>Geste</th><th>Détail</th></tr></thead>
-          <tbody>
-            {list.map((r, i) => (
-              <tr key={i} className={r.ok ? '' : 'ko'}>
-                <td>{when(r.ts)}</td><td>{r.client === 'user' ? 'toi' : r.client}</td><td>{r.slug || ''}</td><td>{r.geste}</td><td>{r.detail}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!list.length ? <p className="cofdim">Rien encore.</p> : null}
       </div>
     </div>
   )
@@ -872,7 +681,7 @@ function Reglages ({ etat, vk, elements, onEtat, onCharger, onToast, onGarderSec
       }
       const already = new Set(elements.map(e => `${hostOf(e.site)}|${e.identifiant}`))
       const fresh = j.passwords
-        .map(p => ({ ...empty, titre: hostOf(p.website) || p.website || '', site: p.website || '', identifiant: p.username || '', mdp: p.password || '', note: p.message || '' }))
+        .map(p => ({ titre: hostOf(p.website) || p.website || '', site: p.website || '', identifiant: p.username || '', mdp: p.password || '' }))
         .filter(e => (e.site || e.mdp) && !already.has(`${hostOf(e.site)}|${e.identifiant}`))
       if (!fresh.length) { setImp('Rien de neuf : tout est déjà dans le coffre.'); return }
       const lot = []

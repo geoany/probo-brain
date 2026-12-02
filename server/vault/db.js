@@ -4,12 +4,9 @@
  * Separate so that nothing that reads the agenda's database (agenda MCP, KB, night
  * scripts) can fall on it through an over-broad query.
  *
- * Two floors, never mixed:
- * - `elements`: the user's secrets. The server only sees ciphertext from them
- *   (AES-GCM under the vault key, which only lives in the browser, unlocked by the
- *   passkey). No column in clear, not even the name.
- * - `partages`: what the user has entrusted to the agents. Encrypted with the server
- *   master key (crypto.js), since the agents must use them without the user.
+ * `elements` are the user's accounts: AES-GCM under the vault key, encrypted in the
+ * browser. No column in clear, not even the name. The server opens them with its
+ * own sealed copy of the vault key (comptes.js) for the agents.
  */
 import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
@@ -66,36 +63,6 @@ CREATE TABLE IF NOT EXISTS elements (
   modifie_le INTEGER NOT NULL
 );
 
--- Ce qui est confie aux agents. slug : le nom par lequel un agent le designe.
--- mode : libre (sans demander) | accord (passkey a chaque acces).
--- hotes : JSON, les domaines vers lesquels coffre_http peut l'envoyer.
--- champs : JSON chiffre par la cle maitre ({identifiant, mdp, ...}).
-CREATE TABLE IF NOT EXISTS partages (
-  slug       TEXT PRIMARY KEY,
-  element_id INTEGER REFERENCES elements(id) ON DELETE CASCADE,
-  titre      TEXT NOT NULL DEFAULT '',
-  mode       TEXT NOT NULL DEFAULT 'accord',
-  hotes      TEXT NOT NULL DEFAULT '[]',
-  noms_champs TEXT NOT NULL DEFAULT '[]',
-  champs     TEXT NOT NULL,
-  modifie_le INTEGER NOT NULL
-);
-
--- Demandes d'acces des agents et accords en cours.
--- etat : attente | accorde | refuse | expire
-CREATE TABLE IF NOT EXISTS demandes (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  slug       TEXT NOT NULL,
-  client     TEXT NOT NULL,
-  raison     TEXT NOT NULL DEFAULT '',
-  minutes    INTEGER NOT NULL DEFAULT 15,
-  etat       TEXT NOT NULL DEFAULT 'attente',
-  cree_le    INTEGER NOT NULL,
-  decide_le  INTEGER,
-  expire_le  INTEGER
-);
-CREATE INDEX IF NOT EXISTS demandes_slug ON demandes(slug, client, etat);
-
 -- Un appareil qui demande a rejoindre le coffre (un PC sans la passkey du
 -- telephone). pub : sa cle publique ECDH ; le telephone y chiffre la cle du
 -- coffre apres une touche de passkey (enveloppe). secret : empreinte du jeton que
@@ -121,6 +88,11 @@ CREATE TABLE IF NOT EXISTS journal (
   detail   TEXT NOT NULL DEFAULT '',
   ok       INTEGER NOT NULL DEFAULT 1
 );
+
+-- Gone on 02/12: every account is open to every agent, nothing is shared one by
+-- one and nothing waits for an approval.
+DROP TABLE IF EXISTS demandes;
+DROP TABLE IF EXISTS partages;
 `)
 
 export const reglage = {

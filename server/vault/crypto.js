@@ -1,13 +1,15 @@
 /**
- * The server-side crypto of the vault. It NEVER touches the user's secrets (those
- * are encrypted in the browser): only
- * - the master key, which encrypts what the user entrusts to the agents;
+ * The server-side crypto of the vault:
+ * - the master key, which seals the server copy of the vault key, the escrowed
+ *   backup key and the TOTP secret;
+ * - the accounts, in the browser's own format (AES-GCM under the vault key), for
+ *   the agents and the extension (comptes.js);
  * - the TOTP of the authenticator app (RFC 6238);
  * - the session tokens.
  *
  * The master key lives in ~/.config/coffre/cle-maitre (0600): outside the
- * workspace, outside ~/.env, outside any backup. If lost, only the shares
- * to the agents are lost; the user re-entrusts them from their vault.
+ * workspace, outside ~/.env, outside any backup. If lost, the server copy of the
+ * vault key is lost with it; the page hands it over again at the next opening.
  */
 import { createCipheriv, createDecipheriv, randomBytes, createHmac, timingSafeEqual, createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync } from 'node:fs'
@@ -43,6 +45,22 @@ export function ouvrir (sealed) {
   const d = createDecipheriv('aes-256-gcm', masterKey(), iv)
   d.setAuthTag(tag)
   return JSON.parse(Buffer.concat([d.update(ct), d.final()]).toString('utf8'))
+}
+
+/* The accounts, in the format of web/src/vault-crypto.js: { iv, ct } in base64url,
+   the 16-byte GCM tag at the end of ct, no additional data. */
+export function ouvrirAvec (key, { iv, ct }) {
+  const raw = Buffer.from(String(ct), 'base64url')
+  const d = createDecipheriv('aes-256-gcm', key, Buffer.from(String(iv), 'base64url'))
+  d.setAuthTag(raw.subarray(raw.length - 16))
+  return JSON.parse(Buffer.concat([d.update(raw.subarray(0, raw.length - 16)), d.final()]).toString('utf8'))
+}
+
+export function scellerAvec (key, obj) {
+  const iv = randomBytes(12)
+  const c = createCipheriv('aes-256-gcm', key, iv)
+  const ct = Buffer.concat([c.update(JSON.stringify(obj), 'utf8'), c.final(), c.getAuthTag()])
+  return { iv: iv.toString('base64url'), ct: ct.toString('base64url') }
 }
 
 export const aleatoire = (n = 32) => randomBytes(n).toString('base64url')

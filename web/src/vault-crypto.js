@@ -244,26 +244,6 @@ export const ouvrirElement = async (vk, e) => JSON.parse(dec.decode(await decryp
 
 /* ------------------------------ tools ------------------------------ */
 
-/** The 6-digit code of an account that has a TOTP secret (or an otpauth:// URI). */
-export async function codeTotp (secret, t = Date.now()) {
-  let s = String(secret || '').trim(); let period = 30; let digits = 6
-  if (s.startsWith('otpauth://')) {
-    const u = new URL(s)
-    s = u.searchParams.get('secret') || ''
-    period = Number(u.searchParams.get('period')) || 30
-    digits = Number(u.searchParams.get('digits')) || 6
-  }
-  const cle = fromBase32(s)
-  if (!cle.length) return null
-  const msg = new DataView(new ArrayBuffer(8))
-  msg.setUint32(4, Math.floor(t / 1000 / period))
-  const k = await crypto.subtle.importKey('raw', cle, { name: 'HMAC', hash: 'SHA-1' }, false, ['sign'])
-  const h = new Uint8Array(await crypto.subtle.sign('HMAC', k, msg.buffer))
-  const o = h[h.length - 1] & 15
-  const n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]
-  return { code: String(n % 10 ** digits).padStart(digits, '0'), reste: period - Math.floor(t / 1000) % period }
-}
-
 export function motDePasse (n = 20) {
   const alphabet = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789-_.!@#%+='
   const out = []
