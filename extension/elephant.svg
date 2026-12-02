@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" color="#68a4f0" viewBox="0 0 64 64" width="64" height="64" fill="none" aria-hidden="true" class="elephant">
+      <path class="t" pathLength="1" d="M11 36 C8 36 6.5 38.5 7.5 41" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" />
+      <path class="b" pathLength="1" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="M59.5 43.5 C60.5 47.5 58 50 55.5 48.5 C52 46 54 37 52 30 C50 21 43.5 15 34 15 C23.5 15 16.5 22 14.5 32 C10.5 38 10 47 16 51 C19 53 24 53 30 53 H32 V47 C35 48 38 48 40 47 V53 H47 V39 C48.5 38 50 37 51.5 36" />
+      <path class="e" pathLength="1" d="M37 21 C30 23 30 33 37.5 35" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" opacity=".7" />
+      <circle class="eye" cx="45.5" cy="24" r="2.1" fill="currentColor" />
+    </svg>

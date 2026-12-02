@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Probo Brain · connexion</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+  <div class="tete"><img src="elephant.svg" alt=""><span class="nom">Probo <b>Brain</b></span></div>
+
+  <div id="connecte" class="carte marque" hidden>
+    <p id="statut"></p>
+    <p class="dim">Sur une page de connexion, clique dans le champ : les comptes du site apparaissent. Chaque remplissage demande une touche de passkey.</p>
+    <p class="err" id="avert" hidden></p>
+    <div class="rang"><span class="sp"></span><button class="btn" id="deconnecter">Déconnecter</button></div>
+  </div>
+
+  <form id="form" class="carte" hidden>
+    <h1 style="margin:0;font:700 20px/1.1 var(--fh)">Connecter l'extension au coffre</h1>
+    <p class="dim">Une fois : l'adresse de Probo Brain, le code de l'appli d'authentification, puis une touche de passkey (Windows Hello).</p>
+    <label>Adresse de Probo Brain<input id="serveur" autocomplete="off" spellcheck="false" placeholder="https://probo-brain.exemple.fr"></label>
+    <label>Nom de cet appareil<input id="nom" autocomplete="off"></label>
+    <label>Code de l'appli d'authentification<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+    <p class="err" id="err" hidden></p>
+    <div class="rang"><span class="sp"></span><button class="btn prim" id="go" type="submit">Connecter avec ma passkey</button></div>
+  </form>
+</div>
+<script type="module" src="connexion.js"></script>
+</body>
+</html>

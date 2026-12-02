@@ -19,4 +19,5 @@ node scripts/test-night.mjs
 node scripts/e2e-gcal.mjs
 (cd web && npm run build)
 node scripts/e2e-vault.mjs     # after any change to the vault
+node scripts/e2e-extension.mjs # after any change to the vault or to extension/
 ```

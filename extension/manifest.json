@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "Probo Brain",
+  "version": "1.0.0",
+  "description": "Le coffre de Probo Brain dans le navigateur : remplir une connexion après une touche de passkey, générer un mot de passe, enregistrer un compte.",
+  "icons": {
+    "128": "icon.png"
+  },
+  "action": {
+    "default_title": "Probo Brain",
+    "default_icon": {
+      "128": "icon.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "options_page": "connexion.html",
+  "permissions": [
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "elephant.svg"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ]
+    }
+  ]
+}
