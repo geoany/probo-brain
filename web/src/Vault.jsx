@@ -1,64 +1,32 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getToken } from './api.js'
-import { IconClose } from './Icons.jsx'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  webauthnDispo, creerPasskey, toucher, cleCoffre, envelopperPrf, ouvrirPrf,
-  nouvelleCleSecours, authSecours, envelopperSecours, ouvrirSecours,
-  appareilLocal, nouvelAppareil, envelopperAppareil, ouvrirAppareil, oublierAppareil,
-  scellerElement, ouvrirElement, motDePasse, b64u,
+  IconClose, IconCadenas, IconCopie, IconOeil, IconDe, IconSearch, IconRetour, IconPlus
+} from './Icons.jsx'
+import {
+  webauthnDispo, creerPasskey, toucher, authSecours, ouvrirSecours,
+  scellerElement, motDePasse,
   paireAjout, codeAjout, envelopperPourAppareil, ouvrirDepuisTelephone
 } from './vault-crypto.js'
+import { c, useCoffre, empty, fourFields, hostOf, when, deviceName, passkeyError } from './vault-state.jsx'
 import './vault.css'
 
 /**
- * The vault: the user's accounts (name, URL, login, password).
+ * The vault screen: the user's accounts (name, URL, login, password).
  *
  * A passkey touch opens it, with no master password: the vault key comes
  * out of the passkey itself (PRF) and decryption happens here. The server
  * receives ciphertext, plus once its own sealed copy of the vault key, so that
  * every agent can use every account (see vault-crypto.js and server/vault/).
  * The authenticator app protects whatever opens one more door: adding a
- * passkey, removing one, the backup key.
+ * passkey, removing one, the backup key (in the settings, Settings.jsx).
  *
- * Once open, it stays open until "Fermer", a reload or a service restart.
+ * The state (key, open or closed) lives in vault-state.jsx, shared with the
+ * settings. Once open, the vault stays open until "Fermer", a reload or a
+ * service restart.
  */
 
-const S = ({ children, size = 16, ...rest }) => (
-  <svg viewBox="0 0 24 24" width={size} height={size} fill="none"
-    stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
-    aria-hidden="true" {...rest}>{children}</svg>
-)
-export const IconCadenas = p => (<S {...p}><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3" /></S>)
-const IconCopie = p => (<S {...p}><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></S>)
-const IconOeil = p => (<S {...p}><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="2.8" /></S>)
-const IconDe = p => (<S {...p}><rect x="4.5" y="4.5" width="15" height="15" rx="3" /><circle cx="9" cy="9" r=".6" fill="currentColor" /><circle cx="15" cy="15" r=".6" fill="currentColor" /><circle cx="15" cy="9" r=".6" fill="currentColor" /><circle cx="9" cy="15" r=".6" fill="currentColor" /></S>)
-const IconRecherche = p => (<S {...p}><circle cx="11" cy="11" r="6.5" /><path d="m20 20-3.6-3.6" /></S>)
-const IconRetour = p => (<S {...p}><path d="M19 12H5m0 0 6-6m-6 6 6 6" /></S>)
-const IconPlus = p => (<S {...p}><path d="M12 5.5v13M5.5 12h13" /></S>)
-
-async function c (method, path, body, httpHeaders = {}) {
-  const r = await fetch(`/api/coffre${path}`, {
-    method,
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}), ...httpHeaders },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  })
-  const j = await r.json().catch(() => ({}))
-  if (!r.ok) { const e = new Error(j.error || r.statusText); e.status = r.status; throw e }
-  return j
-}
-
-const empty = { titre: '', site: '', identifiant: '', mdp: '' }
-/* An account keeps four fields; anything older (TOTP, folder, note) falls at the next save. */
-const fourFields = ({ titre = '', site = '', identifiant = '', mdp = '' }) => ({ titre, site, identifiant, mdp })
-
-const hostOf = site => {
-  const s = String(site || '').trim()
-  if (!s) return ''
-  try { return new URL(/^https?:\/\//.test(s) ? s : `https://${s}`).hostname.replace(/^www\./, '') } catch { return '' }
-}
 /** The site's icon, fetched and kept by the server; the initial while it loads or if there is none. */
-function Favicon ({ site, nom }) {
+export function Favicon ({ site, nom }) {
   const host = hostOf(site)
   const [failed, setFailed] = useState(false)
   const initial = (nom || site || '?').slice(0, 1).toUpperCase()
@@ -71,104 +39,12 @@ function Favicon ({ site, nom }) {
   )
 }
 
-const when = ts => ts ? new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'
-const deviceName = () => /Android/i.test(navigator.userAgent) ? 'Téléphone' : /Windows/i.test(navigator.userAgent) ? 'PC Windows' : 'Appareil'
-const passkeyError = e => e?.name === 'NotAllowedError' ? 'Passkey annulée.' : e?.name === 'InvalidStateError' ? 'Cette passkey est déjà enregistrée.' : (e?.message || String(e))
-
-export default function Coffre ({ visible, onToast }) {
-  const [etat, setEtat] = useState(null)
-  const [open, setOpen] = useState(false)
-  const [elements, setElements] = useState([])
-  const [tab, setTab] = useState('coffre')
-  const [occupe, setOccupe] = useState(false)
-  const [erreur, setErreur] = useState('')
-  const [backupToShow, setBackupToShow] = useState('')
-  const [needsBackup, setNeedsBackup] = useState(null)   // null | 'session' | 'verrou' (lock)
-  const vk = useRef(null)
-
-  const reloadState = useCallback(() => c('GET', '/etat').then(setEtat).catch(e => setErreur(e.message)), [])
+export default function Coffre ({ visible, onToast, onReglages }) {
+  const {
+    etat, open, elements, occupe, erreur, backupToShow, needsBackup, vk,
+    reloadState, lock, load, finishUnlock, unlock, setBackupToShow, setNeedsBackup
+  } = useCoffre()
   useEffect(() => { if (visible) reloadState() }, [visible, reloadState])
-
-  const lock = useCallback(() => {
-    vk.current = null
-    setOpen(false); setElements([]); setBackupToShow(''); setNeedsBackup(null); setTab('coffre')
-    c('POST', '/verrouiller').catch(() => {})
-    reloadState()
-  }, [reloadState])
-
-  const load = useCallback(async () => {
-    const { elements: list } = await c('GET', '/elements')
-    const out = []
-    for (const e of list) {
-      try { out.push({ id: e.id, modifie_le: e.modifie_le, ...fourFields(await ouvrirElement(vk.current, e)) }) } catch { out.push({ id: e.id, ...empty, titre: '(illisible)', casse: true }) }
-    }
-    setElements(out)
-  }, [])
-
-  /** The key is in hand: we store whatever is still missing for next time, then we open. */
-  const finishUnlock = useCallback(async (cle, { passkeyId, prf } = {}) => {
-    vk.current = cle
-    if (passkeyId && prf) {
-      await c('PUT', '/enveloppes', { type: 'passkey', ref: passkeyId, ...await envelopperPrf(cle, prf) })
-    } else if (passkeyId && !prf) {
-      // Passkey without PRF in this browser: this device keeps its half of the key.
-      const a = (await appareilLocal()) || await nouvelAppareil()
-      const { part } = await c('POST', `/appareil/${a.id}`)
-      await c('PUT', '/enveloppes', { type: 'appareil', ref: a.id, ...await envelopperAppareil(cle, a, part) })
-    }
-    // The server keeps its own sealed copy of the key: the agents use the accounts with it.
-    if (!(await c('GET', '/etat')).cleServeur) await c('PUT', '/cle-serveur', { cle: b64u(cle.octets) })
-    await load()
-    setOpen(true); setNeedsBackup(null); setErreur('')
-    reloadState()
-  }, [load, reloadState])
-
-  /* The backup key is born (or changes) and leaves at once for the server escrow:
-     the user has nothing to write down. If the escrow refuses it, we show it, as a last resort. */
-  const keepBackup = useCallback(async () => {
-    const secours = nouvelleCleSecours()
-    await c('PUT', '/enveloppes', { type: 'secours', ref: 'secours', remplacer: true, ...await envelopperSecours(vk.current, secours), auth: await authSecours(secours) })
-    try {
-      await c('PUT', '/sequestre', { cle: secours })
-      onToast?.('Clé de secours gardée sur le serveur')
-    } catch { setBackupToShow(secours) }
-    reloadState()
-  }, [onToast, reloadState])
-
-  /* One passkey touch: the normal path. */
-  const unlock = useCallback(async () => {
-    setOccupe(true); setErreur('')
-    try {
-      const o = await c('POST', '/connexion/options')
-      const { reponse, prf } = await toucher(o)
-      const r = await c('POST', '/connexion', { reponse })
-      let didOpen = false
-      if (r.enveloppe && prf) {
-        await finishUnlock(await ouvrirPrf(r.enveloppe, prf)); didOpen = true
-      } else if (!r.coffreCree) {
-        // First opening: the vault key is born here.
-        await finishUnlock(await cleCoffre(), { passkeyId: r.passkey, prf }); didOpen = true
-      } else {
-        // The vault exists, but this passkey has no (yet) usable envelope here.
-        const a = await appareilLocal()
-        if (a) {
-          const { enveloppe } = await c('GET', `/appareil/${a.id}`)
-          if (enveloppe?.ct) {
-            try { await finishUnlock(await ouvrirAppareil(enveloppe, a), prf ? { passkeyId: r.passkey, prf } : {}); didOpen = true } catch {}
-          }
-        }
-      }
-      if (didOpen) {
-        // The backup key is born with the vault and goes to escrow; a vault
-        // from before escrow (or a cut-off creation) receives a fresh one.
-        if (!r.secours || !(await c('GET', '/etat')).sequestre) await keepBackup()
-        return
-      }
-      setNeedsBackup({ passkeyId: r.passkey, prf })
-    } catch (e) {
-      setErreur(passkeyError(e))
-    } finally { setOccupe(false) }
-  }, [finishUnlock, keepBackup])
 
   if (!visible) return null
 
@@ -204,15 +80,15 @@ export default function Coffre ({ visible, onToast }) {
               onRejoint={finishUnlock}
               onRecupere={async (cle, enveloppe) => {
                 await finishUnlock(await ouvrirSecours(enveloppe, cle))
-                setTab('reglages')
+                onReglages?.()
                 onToast?.('Coffre rouvert. Ajoute une passkey sur cet appareil.')
               }}
               onSecours={async (secretText, code) => {
-              const r = await c('POST', '/secours', { auth: await authSecours(secretText), code })
-              await finishUnlock(await ouvrirSecours(r.enveloppe, secretText))
-              setTab('reglages')
-              onToast?.('Coffre ouvert par la clé de secours. Ajoute une passkey sur cet appareil.')
-            }} />}
+                const r = await c('POST', '/secours', { auth: await authSecours(secretText), code })
+                await finishUnlock(await ouvrirSecours(r.enveloppe, secretText))
+                onReglages?.()
+                onToast?.('Coffre ouvert par la clé de secours. Ajoute une passkey sur cet appareil.')
+              }} />}
       </div></div>
     )
   }
@@ -220,16 +96,11 @@ export default function Coffre ({ visible, onToast }) {
   return (
     <div className="cof">
       <div className="cofbarre">
-        <div className="seg">
-          {[['coffre', 'Coffre'], ['reglages', 'Réglages']]
-            .map(([k, list]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{list}</button>)}
-        </div>
         <span className="cofesp" />
         <button className="btn sm" onClick={lock} title="Refermer le coffre"><IconCadenas size={14} />Fermer</button>
       </div>
       <AjoutsEnAttente vk={vk} onToast={onToast} />
-      {tab === 'coffre' && <Liste elements={elements} vk={vk} onChange={load} onToast={onToast} />}
-      {tab === 'reglages' && <Reglages etat={etat} vk={vk} elements={elements} onEtat={reloadState} onCharger={load} onToast={onToast} onGarderSecours={keepBackup} />}
+      <Liste elements={elements} vk={vk} onChange={load} onToast={onToast} />
     </div>
   )
 }
@@ -534,7 +405,7 @@ function Liste ({ elements, vk, onChange, onToast }) {
     <div className={`cofliste${el ? ' detail' : ''}`}>
       <div className="cofcol">
         <div className="coffind">
-          <IconRecherche size={14} />
+          <IconSearch size={14} />
           <input placeholder={`Chercher dans ${elements.length} élément${elements.length > 1 ? 's' : ''}`} value={q} onChange={e => setQ(e.target.value)} />
           <button className="btn ico sm nu" onClick={() => setChosen('neuf')} title="Nouvel élément"><IconPlus size={14} /></button>
         </div>
@@ -650,105 +521,6 @@ function Fiche ({ el, vk, onToast, onFermer, onEnregistre, onSupprime }) {
         <span className="cofesp" />
         <button className="btn prim" disabled={occupe || !(f.titre || f.site)} onClick={save}>{occupe ? 'Chiffrement…' : 'Enregistrer'}</button>
       </div>
-    </div>
-  )
-}
-
-/* ------------------------------ settings ------------------------------ */
-
-function Reglages ({ etat, vk, elements, onEtat, onCharger, onToast, onGarderSecours }) {
-  const [code, setCode] = useState('')
-  const [nom, setNom] = useState(deviceName())
-  const [erreur, setErreur] = useState('')
-  const [device, setDevice] = useState(null)
-  const [removeId, setRemoveId] = useState(null)
-  const [imp, setImp] = useState('')
-  useEffect(() => { appareilLocal().then(setDevice) }, [])
-
-  const addPasskey = async () => {
-    setErreur('')
-    try {
-      const o = await c('POST', '/passkeys/options', { code })
-      const reponse = await creerPasskey(o)
-      const { id } = await c('POST', '/passkeys', { reponse, nom })
-      onToast?.('Passkey créée. Touche-la encore une fois pour lui donner la clé du coffre.')
-      const oc = await c('POST', '/connexion/options')
-      const t = await toucher(oc)
-      await c('POST', '/connexion', { reponse: t.reponse })
-      if (t.prf) await c('PUT', '/enveloppes', { type: 'passkey', ref: t.reponse.id, ...await envelopperPrf(vk.current, t.prf) })
-      else {
-        const a = (await appareilLocal()) || await nouvelAppareil()
-        const { part } = await c('POST', `/appareil/${a.id}`)
-        await c('PUT', '/enveloppes', { type: 'appareil', ref: a.id, ...await envelopperAppareil(vk.current, a, part) })
-        setDevice(a)
-      }
-      if (t.reponse.id !== id) onToast?.('Tu as touché une autre passkey : la nouvelle recevra sa clé à sa première ouverture.')
-      setCode(''); onEtat()
-    } catch (e) { setErreur(passkeyError(e)) }
-  }
-
-  const importer = async importFile => {
-    setImp(''); setErreur('')
-    try {
-      const j = JSON.parse(await importFile.text())
-      if (j.encrypted !== false || !Array.isArray(j.passwords)) {
-        throw new Error('Ce fichier n\'est pas un export Passky en clair. Dans Passky : Réglages, Export (pas Backup).')
-      }
-      const already = new Set(elements.map(e => `${hostOf(e.site)}|${e.identifiant}`))
-      const fresh = j.passwords
-        .map(p => ({ titre: hostOf(p.website) || p.website || '', site: p.website || '', identifiant: p.username || '', mdp: p.password || '' }))
-        .filter(e => (e.site || e.mdp) && !already.has(`${hostOf(e.site)}|${e.identifiant}`))
-      if (!fresh.length) { setImp('Rien de neuf : tout est déjà dans le coffre.'); return }
-      const lot = []
-      for (const e of fresh) lot.push(await scellerElement(vk.current, e))
-      for (let i = 0; i < lot.length; i += 100) await c('POST', '/elements', { lot: lot.slice(i, i + 100) })
-      await onCharger()
-      setImp(`${fresh.length} élément${fresh.length > 1 ? 's' : ''} importé${fresh.length > 1 ? 's' : ''}, ${j.passwords.length - fresh.length} déjà présent${j.passwords.length - fresh.length > 1 ? 's' : ''}. Supprime le fichier d'export de ton ordinateur : il est en clair.`)
-    } catch (e) { setErreur(e.message) }
-  }
-
-  return (
-    <div className="cofpage">
-      <h3>Passkeys</h3>
-      {(etat.passkeys || []).map(p => (
-        <div key={p.id} className="cofligne">
-          <b>{p.nom}</b> <span className="cofdim">créée {when(p.cree_le)}, utilisée {when(p.vu_le)}</span>
-          <span className="cofesp" />
-          {etat.passkeys.length > 1
-            ? removeId === p.id
-              ? <button className="btn danger sm" disabled={code.length !== 6} onClick={() => c('DELETE', `/passkeys/${p.id}`, { code }).then(() => { setRemoveId(null); setCode(''); onEtat() }, e => setErreur(e.message))}>Retirer (code ci-dessous)</button>
-              : <button className="btn nu sm" onClick={() => setRemoveId(p.id)}>Retirer</button>
-            : null}
-        </div>
-      ))}
-      <div className="cofrang cofajout">
-        <input className="champ" value={nom} onChange={e => setNom(e.target.value)} placeholder="Nom de l'appareil" />
-        <input className="champ cofcourt" inputMode="numeric" placeholder="Code appli" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
-        <button className="btn" disabled={code.length !== 6} onClick={addPasskey}><IconPlus size={14} />Ajouter une passkey</button>
-      </div>
-      <p className="cofdim">Une passkey enregistrée dans le Gestionnaire de mots de passe de Google suit ton compte, du téléphone à Chrome sur le PC : la plupart du temps, une seule suffit.</p>
-      {erreur ? <p className="coferr">{erreur}</p> : null}
-
-      <h3>Cet appareil</h3>
-      {device
-        ? <div className="cofligne">Il garde une moitié de la clé du coffre (sa passkey ne fait pas de PRF ici).
-            <span className="cofesp" />
-            <button className="btn nu sm" onClick={async () => { await c('DELETE', `/appareil/${device.id}`).catch(() => {}); await oublierAppareil(); setDevice(null) }}>L'oublier</button>
-          </div>
-        : <p className="cofdim">La passkey ouvre le coffre directement, rien n'est gardé sur l'appareil.</p>}
-
-      <h3>Clé de secours</h3>
-      {etat.sequestre
-        ? <p className="cofdim">Gardée sur le serveur depuis le {when(etat.sequestre)}, tu n'as rien à noter. Si tu perds toutes tes passkeys : écran du coffre, « J'ai perdu mes passkeys », ton code d'appli, {etat.delaiH ?? 24} h d'attente annoncées sur Telegram, ton code encore.</p>
-        : <p className="coferr">Aucune clé de secours gardée sur le serveur.</p>}
-      <button className="btn sm" onClick={() => onGarderSecours().catch(e => setErreur(e.message))}>{etat.sequestre ? 'Changer la clé de secours' : 'Garder une clé de secours sur le serveur'}</button>
-
-      <h3>Importer depuis Passky</h3>
-      <p className="cofdim">Sur vault.passky.org : Réglages, puis Export (le fichier JSON en clair). Il est déchiffré et rechiffré ici, dans ce navigateur : le serveur ne le voit jamais en clair.</p>
-      <label className="btn sm cofimport">Choisir le fichier
-        <input type="file" accept=".json,application/json" onChange={e => e.target.files?.[0] && importer(e.target.files[0])} />
-      </label>
-      {imp ? <p>{imp}</p> : null}
     </div>
   )
 }

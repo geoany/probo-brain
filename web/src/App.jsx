@@ -4,13 +4,15 @@ import Outliner from './Outliner.jsx'
 import Chat from './Chat.jsx'
 import ChatWidget from './ChatWidget.jsx'
 import Kb from './Kb.jsx'
-import Coffre, { IconCadenas } from './Vault.jsx'
+import Coffre from './Vault.jsx'
+import Settings from './Settings.jsx'
+import { CoffreProvider } from './vault-state.jsx'
 import { Pop, Calendrier, ChoixJour, ChoixHeure } from './Pickers.jsx'
 import { useTaskDrag } from './dragdrop.js'
 import { patchLocal, supprimerLocal, deplacerLocal, insererLocal, recablerEnfants, opsUtiles, opsDecalage, opsIndentation } from './local.js'
 import {
   IconWeek, IconToday, IconChat, IconCalendar, IconLeft, IconRight,
-  IconPanelLeft, IconUndo, IconRedo, IconSun, IconMoon, IconReport,
+  IconPanelLeft, IconUndo, IconRedo, IconSun, IconMoon, IconReport, IconCadenas, IconReglages,
   IconOutdent, IconIndent, IconUp, IconDown, IconCheckbox, IconOptionnelle, IconNote,
   IconClock, IconTrash, IconGraph, IconClose
 } from './Icons.jsx'
@@ -101,7 +103,7 @@ function vaultRequested () {
 export default function App () {
   const [token, setTok] = useState(() => bootToken())
   // The opening screen is today's day.
-  const [view, setViewRaw] = useState(() => vaultRequested() ? 'coffre' : 'day')   // week | day | inbox | chat | kb | coffre
+  const [view, setViewRaw] = useState(() => vaultRequested() ? 'coffre' : 'day')   // week | day | inbox | chat | kb | coffre | reglages
   const [state, setState] = useState(null)
   /**
    * THE day being viewed, the only source of truth for navigation. The displayed
@@ -1096,6 +1098,7 @@ export default function App () {
           state={state} busy={busy}
           sideOpen={sideOpen} onToggleSide={() => setSideOpen(o => !o)}
           theme={theme} onToggleTheme={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
+          onReglages={() => setView('reglages')}
           onPrev={() => setCursor(c => addDays(c, view === 'week' ? -7 : -1))}
           onNext={() => setCursor(c => addDays(c, view === 'week' ? 7 : 1))}
           onAller={ancre => setPicker({ type: 'aller', ancre })}
@@ -1159,8 +1162,11 @@ export default function App () {
         {/* The knowledge base stays mounted at all times, hidden elsewhere. */}
         <Kb visible={view === 'kb'} onToast={setToast} />
         {/* The vault too: its key stays in memory from one screen to the next,
-            until it closes automatically. */}
-        <Coffre visible={view === 'coffre'} onToast={setToast} />
+            shared with the settings, until it is closed. */}
+        <CoffreProvider onToast={setToast}>
+          <Coffre visible={view === 'coffre'} onToast={setToast} onReglages={() => setView('reglages')} />
+          <Settings visible={view === 'reglages'} onCoffre={() => setView('coffre')} />
+        </CoffreProvider>
 
         {selection.size > 0 && view !== 'chat'
           ? (
@@ -1372,11 +1378,11 @@ function Sidebar ({ view, setView, state, onToday, open, onAssistant, chatOpen }
 
 function TopBar ({
   view, cursor, semaine, state, onPrev, onNext, onAller, onUndo, onRedo, busy,
-  sideOpen, onToggleSide, theme, onToggleTheme
+  sideOpen, onToggleSide, theme, onToggleTheme, onReglages
 }) {
   const label = view === 'week'
     ? `${dayNum(semaine)} ${MONTHS[parse(semaine).getMonth()]} · ${dayNum(addDays(semaine, 6))} ${MONTHS[parse(addDays(semaine, 6)).getMonth()]}`
-    : view === 'day' ? longDate(cursor || state.today) : view === 'inbox' ? 'À définir' : view === 'kb' ? 'Knowledge' : view === 'coffre' ? 'Coffre' : ''
+    : view === 'day' ? longDate(cursor || state.today) : view === 'inbox' ? 'À définir' : view === 'kb' ? 'Knowledge' : view === 'coffre' ? 'Coffre' : view === 'reglages' ? 'Réglages' : ''
   // The short form, for the phone: "dim. 11 oct.".
   const jc = parse(cursor || state.today)
   const shortText = view === 'week'
@@ -1402,6 +1408,7 @@ function TopBar ({
         ? <span className="tag warn" title={state.pannes.map(p => `${p.kind} : ${p.summary}`).join('\n')}>agent en panne</span>
         : null}
       <div className="sp" />
+      <button className={`btn ico${view === 'reglages' ? ' on' : ''}`} onClick={onReglages} title="Réglages"><IconReglages size={16} /></button>
       <button className="btn ico only-wide" onClick={onToggleTheme} title={theme === 'dark' ? 'Passer en clair' : 'Passer en sombre'}>
         {theme === 'dark' ? <IconSun size={16} /> : <IconMoon size={16} />}
       </button>

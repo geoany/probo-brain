@@ -84,3 +84,11 @@ export const IconCheckbox = p => (<S {...p}><rect x="4" y="4" width="16" height=
 export const IconGraph = p => (
   <S {...p}><circle cx="6" cy="17.5" r="2.6" /><circle cx="17.5" cy="18" r="2.4" /><circle cx="12.5" cy="6.5" r="2.8" /><path d="m8 15.6 3-6.6M14.6 8.7l2.2 6.9" /></S>
 )
+
+/* The vault and the settings. */
+export const IconCadenas = p => (<S {...p}><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3" /></S>)
+export const IconCopie = p => (<S {...p}><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></S>)
+export const IconOeil = p => (<S {...p}><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="2.8" /></S>)
+export const IconDe = p => (<S {...p}><rect x="4.5" y="4.5" width="15" height="15" rx="3" /><circle cx="9" cy="9" r=".6" fill="currentColor" /><circle cx="15" cy="15" r=".6" fill="currentColor" /><circle cx="15" cy="9" r=".6" fill="currentColor" /><circle cx="9" cy="15" r=".6" fill="currentColor" /></S>)
+export const IconRetour = p => (<S {...p}><path d="M19 12H5m0 0 6-6m-6 6 6 6" /></S>)
+export const IconReglages = p => (<S {...p}><path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20" /><rect x="13.5" y="4.5" width="5" height="5" rx="1" /><rect x="5.5" y="14.5" width="5" height="5" rx="1" /></S>)
