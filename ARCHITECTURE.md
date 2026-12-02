@@ -397,6 +397,12 @@ One token. It arrives once through `?t=...`, then:
 
 **400 days is the ceiling imposed by browsers**, both Chrome and Safari. More cannot be requested, but every visit pushes the expiry out by the same amount.
 
+### Moving to a new address
+
+`PB_PUBLIC_ORIGIN` names the public address. A page opened on any other host name (an old domain, a bookmark, an app installed from the old address) is redirected there with a `302` marked `no-store`. A device already signed in arrives signed in: its session cookie is read on the old name and travels as the `?t=` of the invitation link, which the front stores and removes from the address bar. Only page loads move. The API, the agents' door (`/coffre-agents`), the passkey file (`/.well-known/webauthn`) and static files keep answering on every name, so an open tab, a remote agent configured with the old address and the passkeys keep working.
+
+The vault's passkeys are bound to `COFFRE_RP_ID` forever, so it never changes. `COFFRE_ORIGIN` lists the origins allowed to use them, the public one first (it is the address put in Telegram links). An origin whose host is not the RP ID relies on WebAuthn **Related Origin Requests**: the RP ID host serves `/.well-known/webauthn` with `{"origins": [...]}`, and the browser accepts the passkey, PRF included. The old host must therefore stay routed to the app. Verified with Chromium and a virtual authenticator: registration, assertion and a 32-byte PRF output from the new origin, and a `SecurityError` for a host that does not list it. A device whose passkey has no PRF keeps its half of the key in the IndexedDB of the old origin: on the new one it joins again through "Ouvrir avec mon téléphone".
+
 ## Scrollbars
 
 **No browser element is left as supplied**, including scrollbars. They are redrawn throughout the application: thin, without arrows and in theme colours. System scrollbars bring their own width and grey, different on every machine, and arrows nobody uses. Firefox accepts only `scrollbar-width` and `scrollbar-color`; Chromium browsers accept the rest (`::-webkit-scrollbar-*`, including `-button`, which removes the arrows).
