@@ -99,7 +99,7 @@ final before the animation starts: motion never delays a gesture.
 | Moment | What moves |
 |---|---|
 | Check a line | the square box fills, the tick draws itself, a square wave leaves it, the text is struck, one progress segment lights up |
-| A line arrives from elsewhere | it unrolls from the left with a blue glow and a marker that fades (a task, a new account in the vault, a device asking to join, the extension's save bar) |
+| A line arrives from elsewhere | it unrolls from the left with a blue glow and a marker that fades (a task, a new account in the vault, a device asking to join, an account the extension's window offers to save) |
 | A line goes to To decide | it is framed in blue, folds, and a blue rectangle flies to the To decide entry, which pulses |
 | Change day or view | the old page leaves to the left, swept; the new lines come in from the right one after the other; the marker under the title slides. The vault and the settings enter the same way |
 | Open sub-lines | they slide down into place in one go, the marker running along their edge |

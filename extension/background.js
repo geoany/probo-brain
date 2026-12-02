@@ -11,7 +11,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => { if (reason === 'install
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage())
 
 const icons = new Map()
-const FRESH_MS = 3 * 60 * 1000      // a login typed more than three minutes ago is not offered anymore
+const FRESH_MS = 3 * 60 * 1000      // a login sent more than three minutes ago is not offered anymore
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   handle(m, sender).then(r => reply({ ok: true, ...r }), e => reply({ ok: false, erreur: e.message, statut: e.status }))
@@ -37,55 +37,55 @@ async function handle (m, sender) {
     case 'generer':
       return { mdp: motDePasse() }
     case 'remplir':
-      await openTouch(tab, { action: 'remplir', compte: m.compte, hote: host, titre: m.titre, identifiant: m.identifiant })
+      await openWindow(tab, { action: 'remplir', compte: m.compte, hote: host, titre: m.titre, identifiant: m.identifiant })
       return {}
     case 'retenir':
       if (!m.mdp) return {}
       await chrome.storage.session.set({ [`att:${tab.id}`]: { hote: host, identifiant: String(m.identifiant || ''), mdp: String(m.mdp), le: Date.now() } })
       return {}
-    case 'aProposer': {
-      const key = `att:${tab.id}`
-      const att = (await chrome.storage.session.get(key))[key]
-      if (!att || Date.now() - att.le > FRESH_MS) { await chrome.storage.session.remove(key); return { proposer: false } }
-      const v = await api('/verifier', { method: 'POST', body: att })
-      if (v.etat !== 'nouveau' && v.etat !== 'different') { await chrome.storage.session.remove(key); return { proposer: false } }
-      return { proposer: true, etat: v.etat, compte: v.compte, titre: v.titre, hote: att.hote, identifiant: att.identifiant }
-    }
-    case 'enregistrer': {
-      const key = `att:${tab.id}`
-      const att = (await chrome.storage.session.get(key))[key]
-      if (!att) throw new Error('plus rien à enregistrer')
-      if (m.etat === 'nouveau') {
-        await api('/comptes', { method: 'POST', body: att })
-        await chrome.storage.session.remove(key)
-        return { fait: true }
-      }
-      // Changing a password overwrites one: a touch, in the passkey window.
-      const id = crypto.randomUUID()
-      await chrome.storage.session.set({ [`maj:${id}`]: { compte: m.compte, hote: att.hote, mdp: att.mdp } })
-      await chrome.storage.session.remove(key)
-      await openTouch(tab, { action: 'maj', compte: m.compte, hote: att.hote, titre: m.titre, identifiant: att.identifiant, maj: id })
-      return {}
-    }
-    case 'oublier':
-      await chrome.storage.session.remove(`att:${tab.id}`)
-      return {}
+    case 'proposer':
+      return { ouvert: await offer(tab) }
     default:
       throw new Error(`message inconnu : ${m.t}`)
   }
 }
 
-/** The small passkey window, centred on the browser window. It does the rest itself. */
-async function openTouch (tab, demande) {
+/**
+ * The login kept for this tab, once its page says the login is over: if the vault
+ * does not know it (or knows another password), the window offers to save it.
+ * Taken out of storage before asking, so two pages of the tab never offer it twice.
+ */
+const offering = new Set()
+async function offer (tab) {
+  if (offering.has(tab.id)) return false
+  offering.add(tab.id)
+  try {
+    const key = `att:${tab.id}`
+    const att = (await chrome.storage.session.get(key))[key]
+    if (!att) return false
+    await chrome.storage.session.remove(key)
+    if (Date.now() - att.le > FRESH_MS) return false
+    const v = await api('/verifier', { method: 'POST', body: { hote: att.hote, identifiant: att.identifiant, mdp: att.mdp } })
+    if (v.etat !== 'nouveau' && v.etat !== 'different') return false
+    await openWindow(tab, { action: 'proposer', etat: v.etat, compte: v.compte, titre: v.titre, hote: att.hote, identifiant: att.identifiant, mdp: att.mdp })
+    return true
+  } finally { offering.delete(tab.id) }
+}
+
+/**
+ * The extension's window, top left of the browser window, just under its
+ * toolbar. Whatever must outlive a page change happens there: a passkey touch,
+ * an offer to save. It sizes itself to what it shows and does the rest itself.
+ */
+async function openWindow (tab, demande) {
   const id = crypto.randomUUID()
   await chrome.storage.session.set({ [`req:${id}`]: { ...demande, tab: tab.id } })
-  const width = 400; const height = 340
   let place = {}
   try {
     const w = await chrome.windows.get(tab.windowId)
-    place = { left: Math.round(w.left + (w.width - width) / 2), top: Math.round(w.top + Math.max(60, (w.height - height) / 3)) }
+    place = { left: w.left + 12, top: w.top + 84 }
   } catch {}
-  await chrome.windows.create({ url: chrome.runtime.getURL(`toucher.html#${id}`), type: 'popup', width, height, focused: true, ...place })
+  await chrome.windows.create({ url: chrome.runtime.getURL(`fenetre.html#${id}`), type: 'popup', width: 380, height: 250, focused: true, ...place })
 }
 
 async function iconOf (host) {

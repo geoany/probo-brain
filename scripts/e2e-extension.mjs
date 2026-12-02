@@ -4,10 +4,13 @@
  *
  * What this script proves, in order:
  *  1. pairing: a passkey touch made by the extension itself, plus the app code;
- *  2. after a login with an account the vault does not know, the bar saves it,
- *     without a touch;
+ *  2. on a page whose security policy refuses outside images, the elephant still
+ *     shows, to the left of the site's own eye button; a refused login offers
+ *     nothing; after a real one, the extension's window (top left) offers to
+ *     save the account, still there once the page changed, and saves it without
+ *     a touch;
  *  3. on the login page, the menu lists that account; filling it asks for a touch
- *     in the passkey window, then fills both fields;
+ *     in the extension's window, then fills both fields;
  *  4. on a sign-up page, the generator fills both password fields;
  *  5. a changed password is offered as an update, which asks for a touch;
  *  6. the door refuses: no token, another site's account, a fill without a touch,
@@ -18,8 +21,9 @@
  * waitForDebuggerOnStart).
  *
  * Run: cd web && npm run build && cd .. && node scripts/e2e-extension.mjs
+ * E2E_CAPTURES=<dir> also saves what the extension draws (the field, the window).
  */
-import { mkdtempSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -53,6 +57,11 @@ const ok = (cond, what, detail = '') => {
   if (!cond) ko++
 }
 const pause = ms => new Promise(r => setTimeout(r, ms))
+const snap = async (s, name) => {
+  if (!process.env.E2E_CAPTURES) return
+  const { data } = await send('Page.captureScreenshot', {}, s)
+  writeFileSync(join(process.env.E2E_CAPTURES, `${name}.png`), Buffer.from(data, 'base64'))
+}
 
 /* ------------------------------ the test site ------------------------------ */
 
@@ -64,11 +73,18 @@ const site = http.createServer((req, res) => {
     return res.end()
   }
   const page = body => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8">${STYLE}${body}`) }
-  if (req.url.startsWith('/login')) {
-    return page(`<h1>Connexion</h1><form id="f" action="/bienvenue" method="post">
-      <input id="u" name="u" autocomplete="username"><input id="p" name="p" type="password" autocomplete="current-password">
+  // A login page with a strict policy (no image from anywhere) and its own eye
+  // button over the end of the password field. /rate refuses every login.
+  const login = (action, extra = '') => {
+    res.setHeader('content-security-policy', "img-src 'none'")
+    return page(`<h1>Connexion</h1>${extra}<form id="f" action="${action}" method="post">
+      <input id="u" name="u" autocomplete="username">
+      <div style="position:relative;width:260px"><input id="p" name="p" type="password" autocomplete="current-password">
+      <button id="oeil" type="button" style="position:absolute;right:6px;top:13px;width:30px;height:24px;margin:0;padding:0">voir</button></div>
       <button id="b" type="submit">Se connecter</button></form>`)
   }
+  if (req.url.startsWith('/login')) return login('/bienvenue')
+  if (req.url.startsWith('/rate')) { req.resume(); return login('/rate', req.method === 'POST' ? '<p>Mot de passe incorrect.</p>' : '') }
   if (req.url.startsWith('/signup')) {
     return page(`<h1>Créer un compte</h1><form action="/bienvenue" method="post">
       <input id="e" name="e" type="email" autocomplete="email">
@@ -161,6 +177,7 @@ let extId = ''
 let credential = null          // the vault's passkey, copied into each extension page
 const sessions = new Map()     // targetId -> sessionId
 const touches = []             // the extension pages that received the passkey
+const windows = []             // the extension's windows: { targetId, sessionId }
 
 try {
   await connect()
@@ -184,6 +201,7 @@ try {
     sessions.set(targetInfo.targetId, sessionId)
     try {
       if (targetInfo.type === 'page' && targetInfo.url.startsWith(`chrome-extension://${extId}/`) && credential) await giveKey(sessionId, targetInfo.url)
+      if (targetInfo.url.startsWith(`chrome-extension://${extId}/fenetre.html`)) windows.push({ targetId: targetInfo.targetId, sessionId })
     } catch (e) { console.log('  !!  passkey de la fenêtre :', e.message) }
     if (waitingForDebugger) send('Runtime.runIfWaitingForDebugger', {}, sessionId).catch(() => {})
   })
@@ -239,22 +257,54 @@ try {
   ok(await js(cx, `getComputedStyle(document.getElementById('avert')).display === 'none'`), 'et le coffre la reconnaît (pas d\'avertissement)')
   ok(token && !JSON.stringify(cdb.prepare('SELECT * FROM extensions').all()).includes(token), 'le jeton reste dans l\'extension, la base n\'en garde que l\'empreinte')
 
-  /* 2. a login with an unknown account: the bar saves it */
-  const tab = await openTab(`${SITE}/login`)
-  await waitFor(async () => await shadowCount(tab, 'badge') === 2, 'les deux éléphants dans les champs')
-  ok(true, 'page de connexion : un éléphant dans chaque champ')
-  await js(tab, `(() => {
+  const typeLogin = (s, pw) => js(s, `(() => {
     const set = (id, v) => { const el = document.getElementById(id); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })) }
-    set('u', 'moi@test'); set('p', ${JSON.stringify(SITE_PW)}); document.getElementById('b').click(); return true })()`)
-  await waitFor(async () => (await shadowText(tab)).includes('Enregistrer'), 'la barre « Enregistrer »')
-  ok((await shadowText(tab)).includes('site.localhost'), 'après la connexion, la barre propose d\'enregistrer le compte')
-  await shadowClick(tab, 'prim', 'Enregistrer')
+    set('u', 'moi@test'); set('p', ${JSON.stringify(pw)}); document.getElementById('b').click(); return true })()`)
+  /* The window that opens next, once its page is ready to be read. */
+  const nextWindow = async (count, what) => {
+    await waitFor(async () => windows.length > count, what, 15000)
+    const w = windows.at(-1)
+    await waitFor(() => js(w.sessionId, '!!document.getElementById("quoi")?.textContent'), `${what}, remplie`)
+    return w
+  }
+
+  /* 2. the elephant, a refused login, then a login with an unknown account: the window saves it */
+  const tab = await openTab(`${SITE}/rate`)
+  await waitFor(async () => await shadowCount(tab, 'badge') === 2, 'les deux éléphants dans les champs')
+  const badges = findAll(await shadowRoot(tab), x => classes(x).includes('badge'))
+  ok(badges.every(b => (b.children || []).some(c => c.nodeName.toLowerCase() === 'svg')), 'un éléphant dessiné dans chaque champ, même quand la page refuse toute image')
+  const boxes = await Promise.all(badges.map(b => send('DOM.getBoxModel', { backendNodeId: b.backendNodeId }, tab).then(r => r.model.border)))
+  const eye = await js(tab, '(() => { const r = document.getElementById("oeil").getBoundingClientRect(); const p = document.getElementById("p").getBoundingClientRect(); return { left: r.left, top: p.top, bottom: p.bottom } })()')
+  const inPass = boxes.find(q => q[1] >= eye.top - 1 && q[5] <= eye.bottom + 1)
+  ok(inPass && inPass[2] <= eye.left + 1, 'dans le mot de passe, l\'éléphant se range à gauche de l\'œil du site', inPass ? `${Math.round(inPass[2])} ≤ ${Math.round(eye.left)}` : 'introuvable')
+
+  await snap(tab, 'champs')
+  await typeLogin(tab, 'Mauvais-Mdp-0001')
+  await waitFor(() => js(tab, 'document.body.innerText.includes("incorrect")'), 'le refus du site')
+  await pause(2600)
+  ok(windows.length === 0, 'connexion refusée (le champ revient) : rien n\'est proposé')
+
+  await send('Page.navigate', { url: `${SITE}/login` }, tab)
+  await waitFor(async () => await shadowCount(tab, 'badge') === 2, 'la page de connexion')
+  await typeLogin(tab, SITE_PW)
+  const offer = await nextWindow(0, 'la fenêtre « Enregistrer »')
+  ok((await js(offer.sessionId, 'document.body.innerText')).includes('site.localhost') && await js(offer.sessionId, 'document.getElementById("oui").textContent') === 'Enregistrer',
+    'après la connexion, la fenêtre de l\'extension propose d\'enregistrer le compte')
+  await pause(600)
+  await snap(offer.sessionId, 'fenetre')
+  const [{ bounds: wb }, { bounds: tb }] = await Promise.all([offer.targetId, [...sessions].find(([, v]) => v === tab)[0]].map(targetId => send('Browser.getWindowForTarget', { targetId })))
+  ok(wb.left - tb.left >= 0 && wb.left - tb.left <= 40 && wb.top - tb.top >= 0 && wb.top - tb.top <= 140 && wb.height < 250, 'elle s\'ouvre en haut à gauche du navigateur, à la taille de ce qu\'elle montre', `${wb.left - tb.left},${wb.top - tb.top} ${wb.width}×${wb.height}`)
+  await send('Page.navigate', { url: `${SITE}/ailleurs` }, tab)
+  await waitFor(() => js(tab, 'location.pathname === "/ailleurs"'), 'une autre page')
+  await js(offer.sessionId, 'document.getElementById("oui").click(); true')
   await waitFor(async () => comptes().some(c => c.domaine === 'site.localhost'), 'le compte enregistré')
   const saved = comptes().find(c => c.domaine === 'site.localhost')
-  ok(saved.champs.mdp === SITE_PW && saved.champs.identifiant === 'moi@test', 'enregistré sans touche, chiffré par le serveur', saved.slug)
+  ok(saved.champs.mdp === SITE_PW && saved.champs.identifiant === 'moi@test', 'la page a changé, la fenêtre est restée : enregistré sans touche, chiffré par le serveur', saved.slug)
+  ok(await js(offer.sessionId, '!document.getElementById("fait").hidden').catch(() => true), 'la fenêtre le confirme, puis se ferme')
   ok(!JSON.stringify(cdb.prepare('SELECT * FROM elements').all()).includes(SITE_PW), 'en base : rien en clair')
 
-  /* 3. fill: the menu, then a touch in the passkey window */
+  /* 3. fill: the menu, then a touch in the extension's window */
+  await send('Page.bringToFront', {}, tab)
   await send('Page.navigate', { url: `${SITE}/login` }, tab)
   await waitFor(async () => await shadowCount(tab, 'badge') === 2, 'les éléphants, de nouveau')
   await js(tab, 'document.getElementById("u").focus(); true')
@@ -263,7 +313,7 @@ try {
   const before = touches.length
   await shadowClick(tab, 'row', 'moi@test')
   await waitFor(() => js(tab, `document.getElementById('u').value === 'moi@test' && document.getElementById('p').value === ${JSON.stringify(SITE_PW)}`), 'les champs remplis', 15000)
-  ok(touches.length === before + 1 && touches.at(-1).startsWith('toucher.html'), 'rempli après une touche dans la fenêtre de passkey')
+  ok(touches.length === before + 1 && touches.at(-1).startsWith('fenetre.html'), 'rempli après une touche dans la fenêtre de l\'extension')
   ok(cdb.prepare("SELECT COUNT(*) n FROM journal WHERE geste = 'remplir' AND client = 'extension:Brave test'").get().n === 1, 'le remplissage est au journal')
 
   /* 4. the generator */
@@ -275,17 +325,16 @@ try {
   const gen = await js(tab, '[document.getElementById("n1").value, document.getElementById("n2").value]')
   ok(gen[0].length === 20 && gen[0] === gen[1], 'mot de passe généré, posé dans les deux champs')
 
-  /* 5. a changed password: an update, which asks for a touch */
+  /* 5. a changed password: an update, which asks for a touch in the same window */
   await send('Page.navigate', { url: `${SITE}/login` }, tab)
   await waitFor(async () => await shadowCount(tab, 'badge') === 2, 'la page de connexion')
-  await js(tab, `(() => {
-    const set = (id, v) => { const el = document.getElementById(id); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })) }
-    set('u', 'moi@test'); set('p', ${JSON.stringify(NEW_PW)}); document.getElementById('b').click(); return true })()`)
-  await waitFor(async () => (await shadowText(tab)).includes('Mettre à jour'), 'la barre « Mettre à jour »')
-  const beforeMaj = touches.length
-  await shadowClick(tab, 'prim', 'Mettre à jour')
+  const beforeMaj = windows.length
+  await typeLogin(tab, NEW_PW)
+  const update = await nextWindow(beforeMaj, 'la fenêtre « Mettre à jour »')
+  ok(await js(update.sessionId, 'document.getElementById("oui").textContent') === 'Mettre à jour', 'un autre mot de passe sur ce compte : la fenêtre propose de mettre à jour')
+  await js(update.sessionId, 'document.getElementById("oui").click(); true')
   await waitFor(async () => comptes().find(c => c.domaine === 'site.localhost')?.champs.mdp === NEW_PW, 'le mot de passe changé', 15000)
-  ok(touches.length === beforeMaj + 1, 'mot de passe changé après une touche')
+  ok(cdb.prepare("SELECT COUNT(*) n FROM journal WHERE geste = 'mot de passe change'").get().n === 1, 'mot de passe changé après une touche dans la fenêtre')
 
   /* 6. what the door refuses */
   const door = (path, { method = 'GET', body, tok = token } = {}) => fetch(`${ORIGIN}/coffre-ext${path}`, {

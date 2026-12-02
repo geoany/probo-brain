@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Probo Brain</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.page{padding:16px 18px 18px;gap:12px;max-width:none}
+.tete img{width:24px;height:24px}
+.tete .nom{font-size:18px}
+.compte{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line2);background:var(--card);border-radius:2px;box-shadow:inset 2px 0 0 var(--acc)}
+.fav{width:30px;height:30px;border-radius:2px;background:#f3f5f9;display:flex;align-items:center;justify-content:center;flex:none;color:#5b6170;font:600 13px var(--fu)}
+.fav img{width:18px;height:18px}
+.tx{display:flex;flex-direction:column;min-width:0}
+.tx b{font:500 15px/1.2 var(--ft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tx small{font:500 12px/1.3 var(--fu);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.etat,.fait{display:flex;align-items:center;gap:8px;font:500 13px/1.3 var(--fu);color:var(--txt2)}
+.fait{color:var(--ok)}
+.fait svg{flex:none}
+.rang .btn{height:34px}
+/* An account offered to the vault arrives like a line in the app (web/src/fx.js, arrivee):
+   it unrolls from the left with a blue glow that fades. */
+.compte.arrive{animation:fx-deroule .42s cubic-bezier(.22,.9,.28,1) .12s backwards,fx-lueur 1.9s linear .12s}
+@keyframes fx-deroule{from{clip-path:inset(0 100% 0 0);transform:translateX(-12px)}to{clip-path:inset(0 0 0 0);transform:none}}
+@keyframes fx-lueur{from{background:color-mix(in srgb,var(--acc) 16%,var(--card))}65%{background:var(--card)}}
+@media (prefers-reduced-motion:reduce){.compte.arrive{animation:none}}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="tete"><img src="elephant.svg" alt=""><span class="nom">Probo <b>Brain</b></span></div>
+  <p id="quoi"></p>
+  <div class="compte" id="compte"><span class="fav" id="fav"></span><span class="tx"><b id="titre"></b><small id="ident"></small></span></div>
+  <div class="etat" id="etat" hidden><span class="pense" aria-hidden="true"><i></i><i></i><i></i></span><span>Touche ta passkey (Windows Hello : code, visage ou empreinte)</span></div>
+  <div class="fait" id="fait" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.5 5 5 10-11"/></svg><span id="faitTexte"></span></div>
+  <p class="err" id="err" hidden></p>
+  <div class="rang" id="question" hidden>
+    <button class="btn nu" id="non">Pas maintenant</button><span class="sp"></span>
+    <button class="btn prim" id="oui">Enregistrer</button>
+  </div>
+  <div class="rang" id="boutons" hidden>
+    <button class="btn nu" id="annuler">Fermer</button><span class="sp"></span>
+    <button class="btn prim" id="reessayer">Réessayer</button>
+  </div>
+</div>
+<script type="module" src="fenetre.js"></script>
+</body>
+</html>
