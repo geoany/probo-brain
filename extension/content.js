@@ -327,6 +327,7 @@
     const buttons = el('span', 'boutons'); buttons.append(no, yes)
     bar.append(favicon(r.hote, r.titre || r.hote), text, buttons)
     shadow.appendChild(bar)
+    arrive(bar)
     no.addEventListener('click', () => { send({ t: 'oublier' }); bar.remove(); bar = null })
     yes.addEventListener('click', async () => {
       yes.disabled = true
@@ -335,6 +336,22 @@
       if (s.fait) showDone(`${r.hote} est dans le coffre.`)
       else { text.textContent = 'Touche ta passkey dans la fenêtre Probo Brain.'; buttons.remove() }
     })
+  }
+
+  /* The bar arrives from elsewhere, like a line in the app (web/src/fx.js, arrivee):
+     it unrolls from the left with a blue glow and a marker that fades. Skipped when
+     the system asks for reduced motion. */
+  function arrive (node) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const ease = 'cubic-bezier(.22,.9,.28,1)'
+    node.animate([
+      { clipPath: 'inset(0 100% 0 0)', transform: 'translateX(-12px)' },
+      { clipPath: 'inset(0 0 0 0)', transform: 'none' }
+    ], { duration: 420, easing: ease, fill: 'backwards' })
+    node.animate([
+      { backgroundColor: '#1d2a3d' },
+      { backgroundColor: '#16161b' }
+    ], { duration: 1900, easing: 'linear' })
   }
 
   function showDone (texte) {

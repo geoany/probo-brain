@@ -12,6 +12,8 @@
   color-scheme:dark;
 }
 *{box-sizing:border-box}
+/* Without this, a class that sets display (.carte, .rang) would beat the hidden attribute. */
+[hidden]{display:none !important}
 html,body{margin:0;background:var(--bg);color:var(--txt);font:450 14px/1.5 var(--ft)}
 .page{max-width:460px;margin:0 auto;padding:28px 20px;display:flex;flex-direction:column;gap:14px}
 .tete{display:flex;align-items:center;gap:10px}
@@ -36,3 +38,10 @@ input:focus{border-color:var(--acc-line)}
 .carte{border:1px solid var(--line2);background:var(--card);border-radius:2px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .marque{box-shadow:inset 2px 0 0 var(--acc)}
 code{font:500 12px/1.4 ui-monospace,monospace;color:var(--txt2)}
+/* Waiting for a passkey: the three squares that beat, the app's one loop (web/src/motion.css). */
+.pense{display:inline-flex;gap:4px;align-items:center;height:20px}
+.pense i{width:6px;height:6px;background:var(--acc);animation:fx-pense .9s cubic-bezier(.22,.9,.28,1) infinite}
+.pense i:nth-child(2){animation-delay:.15s}
+.pense i:nth-child(3){animation-delay:.3s}
+@keyframes fx-pense{0%,100%{transform:scaleY(.4);opacity:.4}40%{transform:scaleY(1.6);opacity:1}}
+@media (prefers-reduced-motion:reduce){.pense i{animation:none;opacity:1}}

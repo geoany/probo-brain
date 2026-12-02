@@ -217,14 +217,15 @@ try {
 
   /* 1. pairing */
   const cx = await openTab(`chrome-extension://${extId}/connexion.html`)
-  await waitFor(() => js(cx, '!document.getElementById("form").hidden'), 'le formulaire de connexion')
+  const shown = id => `getComputedStyle(document.getElementById('${id}')).display !== 'none'`
+  await waitFor(() => js(cx, `${shown('form')} && !(${shown('connecte')})`), 'le formulaire de connexion, seul')
   await js(cx, `(() => {
     document.getElementById('serveur').value = ${JSON.stringify(ORIGIN)}
     document.getElementById('nom').value = 'Brave test'
     document.getElementById('code').value = ${JSON.stringify(totp(secret))}
     document.getElementById('go').click(); return true })()`)
   try {
-    await waitFor(() => js(cx, '!document.getElementById("connecte").hidden'), 'la connexion de l\'extension', 15000)
+    await waitFor(() => js(cx, `${shown('connecte')} && !(${shown('form')})`), 'la connexion de l\'extension, le formulaire disparu', 15000)
   } catch (e) { console.log('       erreur affichée :', await js(cx, 'document.getElementById("err").textContent').catch(() => '?')); throw e }
   const ext = cdb.prepare('SELECT * FROM extensions').get()
   ok(ext?.origine === `chrome-extension://${extId}` && ext.nom === 'Brave test', 'extension connectée : passkey touchée par l\'extension elle-même, plus le code', ext?.origine)
