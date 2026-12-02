@@ -89,6 +89,18 @@ CREATE TABLE IF NOT EXISTS journal (
   ok       INTEGER NOT NULL DEFAULT 1
 );
 
+-- The browser extensions paired with the vault (extension.js). origine: their
+-- chrome-extension:// origin, the only one their passkey touches may come from.
+-- jeton: the fingerprint of their device token, never the token itself.
+CREATE TABLE IF NOT EXISTS extensions (
+  id       TEXT PRIMARY KEY,
+  nom      TEXT NOT NULL,
+  origine  TEXT NOT NULL,
+  jeton    TEXT NOT NULL UNIQUE,
+  cree_le  INTEGER NOT NULL,
+  vu_le    INTEGER
+);
+
 -- Gone on 02/12: every account is open to every agent, nothing is shared one by
 -- one and nothing waits for an approval.
 DROP TABLE IF EXISTS demandes;

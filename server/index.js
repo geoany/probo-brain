@@ -32,6 +32,7 @@ import { chercher as kbChercher, indexerNote, reconstruire as kbReconstruire, de
 import { noterNote, etatNote } from './history.js'
 import { coffre, ORIGINES as VAULT_ORIGINS, RP_ID as VAULT_RP_ID } from './vault/human.js'
 import { agents as coffreAgents } from './vault/agents.js'
+import { extension as coffreExt } from './vault/extension.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const WEB_DIST = resolve(here, '../web/dist')
@@ -77,7 +78,7 @@ app.use((req, res, next) => {
   if (!PUBLIC_HOST || req.method !== 'GET') return next()
   const host = req.get('host') || ''
   if (host === PUBLIC_HOST || /^(localhost|\[?[\d.:]+\]?)(:\d+)?$/.test(host)) return next()
-  if (/^\/(api|coffre-agents|\.well-known|health)(\/|$)/.test(req.path) || /\.[a-z0-9]+$/i.test(req.path)) return next()
+  if (/^\/(api|coffre-agents|coffre-ext|\.well-known|health)(\/|$)/.test(req.path) || /\.[a-z0-9]+$/i.test(req.path)) return next()
   const url = new URL(req.originalUrl, PUBLIC_ORIGIN)
   if (readCookie(req, COOKIE) === TOKEN && !url.searchParams.has('t')) url.searchParams.set('t', TOKEN)
   // Never cached: the address may carry the session.
@@ -469,6 +470,10 @@ app.use('/api', api)
 /* The agents (Claude Code, any other MCP client): their own token, never the app's.
    MCP on /coffre-agents/mcp (server/vault/agents.js). */
 app.use('/coffre-agents', coffreAgents)
+
+/* The browser extension: its own device token, paired with a passkey touch and
+   the app code; every fill asks for a touch again (server/vault/extension.js). */
+app.use('/coffre-ext', coffreExt)
 
 /* ------------------------------ static ---------------------------- */
 

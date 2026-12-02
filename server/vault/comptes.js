@@ -120,6 +120,9 @@ export function comptes () {
   return out
 }
 
+/** True if this account's secrets may be used on this host (its domain, subdomains included). */
+export const sertA = (c, host) => !!c.domaine && (host === c.domaine || String(host).endsWith('.' + c.domaine))
+
 export const compte = slug => comptes().find(c => c.slug === String(slug || '')) || null
 
 /** Encrypts an account like the browser does, for writes that come from the server side. */

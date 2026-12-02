@@ -137,6 +137,33 @@ function SectionCoffre ({ onCoffre }) {
         <input type="file" accept=".json,application/json" onChange={e => e.target.files?.[0] && importer(e.target.files[0])} />
       </label>
       {imp ? <p>{imp}</p> : null}
+
+      <Extensions onToast={onToast} />
     </div>
+  )
+}
+
+/* The browser extensions paired with the vault (extension/ in the repository).
+   Removing one cuts it off at once: its token no longer opens anything. */
+function Extensions ({ onToast }) {
+  const [list, setList] = useState(null)
+  const [removeId, setRemoveId] = useState(null)
+  const reload = () => c('GET', '/extensions').then(r => setList(r.extensions)).catch(() => setList([]))
+  useEffect(() => { reload() }, [])
+  return (
+    <>
+      <h3>Extension du navigateur</h3>
+      {list && list.length
+        ? list.map(e => (
+          <div key={e.id} className="cofligne">
+            <b>{e.nom}</b> <span className="cofdim">connectée {when(e.cree_le)}, utilisée {when(e.vu_le)}</span>
+            <span className="cofesp" />
+            {removeId === e.id
+              ? <button className="btn danger sm" onClick={() => c('DELETE', `/extensions/${e.id}`).then(() => { setRemoveId(null); onToast?.(`${e.nom} retirée`); reload() })}>Retirer pour de bon</button>
+              : <button className="btn nu sm" onClick={() => setRemoveId(e.id)}>Retirer</button>}
+          </div>
+        ))
+        : <p className="cofdim">Aucune. L'extension (dossier <code>extension/</code> du dépôt) remplit tes connexions dans Brave après une touche de passkey, génère les mots de passe et propose d'enregistrer les nouveaux comptes. Dans Brave : brave://extensions, mode développeur, « Charger l'extension non empaquetée », puis ce dossier.</p>}
+    </>
   )
 }

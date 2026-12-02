@@ -123,7 +123,7 @@ function totpSecret () {
   return s ? ouvrir(s).secret : null
 }
 
-function checkCode (req, code) {
+export function checkCode (req, code) {
   const cle = `totp:${req.ip}`
   if (isBlocked(cle)) return 'trop d\'essais, reessaie dans un quart d\'heure'
   if (!totpValide(totpSecret(), code)) { recordFailure(cle); return 'code de l\'appli faux' }
@@ -163,7 +163,7 @@ async function registerPasskey (reponse, usage, nom) {
   return c.id
 }
 
-async function authenticationOptions (usage) {
+export async function authenticationOptions (usage) {
   const opts = await generateAuthenticationOptions({
     rpID: RP_ID,
     userVerification: 'required',
@@ -175,14 +175,15 @@ async function authenticationOptions (usage) {
   return { ...opts, selPrf: selPrf() }
 }
 
-/** Verifies a passkey touch. Returns the recognized passkey. */
-async function verifyTouch (reponse, usage) {
+/** Verifies a passkey touch. Returns the recognized passkey. `origins`: where the
+    touch may come from (the app's, or one paired extension's). */
+export async function verifyTouch (reponse, usage, origins = ORIGINES) {
   const p = passkey(reponse?.id)
   if (!p) throw new Error('passkey inconnue de ce coffre')
   const v = await verifyAuthenticationResponse({
     response: reponse,
     expectedChallenge: challengeChecker(usage),
-    expectedOrigin: ORIGINES,
+    expectedOrigin: origins,
     expectedRPID: RP_ID,
     requireUserVerification: true,
     credential: { id: p.id, publicKey: new Uint8Array(p.cle_pub), counter: p.compteur, transports: JSON.parse(p.transports) }
@@ -507,6 +508,19 @@ s.put('/sequestre', w((req, res) => {
 
 /* The icon of an account's site, fetched by the server and kept on disk (icones.js). */
 s.get('/icone/:hote', w(async (req, res) => envoyerIcone(res, await icone(req.params.hote))))
+
+/* The browser extensions paired with the vault (extension.js): the settings list
+   them, and removing one cuts it off at once. */
+s.get('/extensions', w((req, res) => {
+  res.json({ extensions: cdb.prepare('SELECT id, nom, cree_le, vu_le FROM extensions ORDER BY cree_le').all() })
+}))
+
+s.delete('/extensions/:id', w((req, res) => {
+  const e = cdb.prepare('SELECT nom FROM extensions WHERE id = ?').get(req.params.id)
+  cdb.prepare('DELETE FROM extensions WHERE id = ?').run(req.params.id)
+  if (e) noter('user', null, 'extension retiree', e.nom)
+  res.json({ ok: true })
+}))
 
 /* The page hands over the vault key it holds, once, so that the agents can use the
    accounts (comptes.js). */
