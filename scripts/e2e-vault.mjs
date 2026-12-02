@@ -189,7 +189,9 @@ try {
   r = await agent(GROK, '/valeur', { secret: 'echo-libre', champ: 'mdp' })
   ok(r.statut === 400 && !r.j.valeur, '/valeur refusée à grok')
 
-  /* 4 bis. the coffre run command (tools/scripts/coffre) */
+  /* 4 bis. the `coffre run` command line, when COFFRE_CLI points at it */
+  if (!process.env.COFFRE_CLI) console.log('  --   coffre run : COFFRE_CLI absent, sauté')
+  else {
   const cli = (...args) => new Promise(res => {
     const p = spawn('python3', [process.env.COFFRE_CLI, ...args], {
       env: { ...process.env, COFFRE_URL: `${ORIGIN}/coffre-agents`, COFFRE_TOKEN_CLAUDE: CLAUDE, COFFRE_CLIENT: 'claude' }
@@ -202,6 +204,7 @@ try {
   ok(o.code === 0 && o.out.includes('egal') && o.out.includes('valeur=[coffre:masqué]') && !o.out.includes(FREE_PASSWORD), 'coffre run : injectée, masquée à l\'écran', o.out.trim().replace(/\n/g, ' | '))
   o = await cli('lister')
   ok(o.code === 0 && o.out.includes('echo-libre') && !o.out.includes(FREE_PASSWORD), 'coffre lister')
+  }
 
   /* 5. MCP */
   const mcp = async (method, params = {}) => (await agent(GROK, '/mcp', { jsonrpc: '2.0', id: 1, method, params })).j
