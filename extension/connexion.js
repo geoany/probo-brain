@@ -33,8 +33,11 @@ $('form').onsubmit = async ev => {
   try {
     const serveur = $('serveur').value.trim().replace(/\/+$/, '')
     if (!/^https?:\/\/[^/]+$/.test(serveur)) throw new Error('adresse illisible : l\'adresse de ton Probo Brain, ex. https://probo-brain.exemple.fr')
+    // The address kept is the one the vault really answers on, after any redirect.
+    let final = serveur
     const post = async (path, body) => {
-      const r = await fetch(`${serveur}/coffre-ext${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
+      const r = await fetch(`${final}/coffre-ext${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
+      if (r.redirected) final = new URL(r.url).origin
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error || r.statusText)
       return j
@@ -42,7 +45,7 @@ $('form').onsubmit = async ev => {
     const o = await post('/appairage/options')
     const reponse = await toucher(o)
     const r = await post('/appairage', { reponse, code: $('code').value.replace(/\D/g, ''), nom: $('nom').value.trim() })
-    await chrome.storage.local.set({ serveur, jeton: r.jeton, nom: r.nom, rpId: r.rpId })
+    await chrome.storage.local.set({ serveur: final, jeton: r.jeton, nom: r.nom, rpId: r.rpId })
     draw()
   } catch (e) {
     $('err').textContent = passkeyError(e)

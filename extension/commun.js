@@ -14,11 +14,21 @@ export const cleanHost = h => String(h || '').trim().toLowerCase().replace(/^www
 export async function api (path, { method = 'GET', body, raw = false } = {}) {
   const c = await config()
   if (!c.serveur || !c.jeton) throw new Error('extension pas connectée')
-  const r = await fetch(`${c.serveur}/coffre-ext${path}`, {
+  const init = {
     method,
     headers: { authorization: `Bearer ${c.jeton}`, ...(body ? { 'content-type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined
-  })
+  }
+  let r = await fetch(`${c.serveur}/coffre-ext${path}`, init)
+  // An address that redirects to another host (a short domain) loses the token on
+  // the way: the browser drops Authorization. Keep the final address and ask again.
+  if (r.redirected) {
+    const final = new URL(r.url).origin
+    if (final !== c.serveur) {
+      await chrome.storage.local.set({ serveur: final })
+      r = await fetch(`${final}/coffre-ext${path}`, init)
+    }
+  }
   if (raw) return r
   const j = await r.json().catch(() => ({}))
   if (!r.ok) { const e = new Error(j.error || r.statusText); e.status = r.status; throw e }

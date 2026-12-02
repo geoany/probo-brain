@@ -58,6 +58,11 @@ const pause = ms => new Promise(r => setTimeout(r, ms))
 
 const STYLE = '<style>body{font:15px system-ui;padding:24px}input{display:block;width:260px;height:34px;margin:8px 0}</style>'
 const site = http.createServer((req, res) => {
+  // A short address that redirects to the vault, like a second domain would.
+  if (String(req.headers.host).startsWith('redirige.')) {
+    res.writeHead(308, { location: `${ORIGIN}${req.url}` })
+    return res.end()
+  }
   const page = body => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8">${STYLE}${body}`) }
   if (req.url.startsWith('/login')) {
     return page(`<h1>Connexion</h1><form id="f" action="/bienvenue" method="post">
@@ -220,7 +225,7 @@ try {
   const shown = id => `getComputedStyle(document.getElementById('${id}')).display !== 'none'`
   await waitFor(() => js(cx, `${shown('form')} && !(${shown('connecte')})`), 'le formulaire de connexion, seul')
   await js(cx, `(() => {
-    document.getElementById('serveur').value = ${JSON.stringify(ORIGIN)}
+    document.getElementById('serveur').value = ${JSON.stringify(`http://redirige.localhost:${SITE_PORT}`)}
     document.getElementById('nom').value = 'Brave test'
     document.getElementById('code').value = ${JSON.stringify(totp(secret))}
     document.getElementById('go').click(); return true })()`)
@@ -230,6 +235,8 @@ try {
   const ext = cdb.prepare('SELECT * FROM extensions').get()
   ok(ext?.origine === `chrome-extension://${extId}` && ext.nom === 'Brave test', 'extension connectée : passkey touchée par l\'extension elle-même, plus le code', ext?.origine)
   const token = await js(cx, 'chrome.storage.local.get("jeton").then(r => r.jeton)')
+  ok(await js(cx, 'chrome.storage.local.get("serveur").then(r => r.serveur)') === ORIGIN, 'connectée par une adresse qui redirige : l\'extension garde l\'adresse finale')
+  ok(await js(cx, `getComputedStyle(document.getElementById('avert')).display === 'none'`), 'et le coffre la reconnaît (pas d\'avertissement)')
   ok(token && !JSON.stringify(cdb.prepare('SELECT * FROM extensions').all()).includes(token), 'le jeton reste dans l\'extension, la base n\'en garde que l\'empreinte')
 
   /* 2. a login with an unknown account: the bar saves it */
