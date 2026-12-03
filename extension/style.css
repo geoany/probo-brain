@@ -21,6 +21,7 @@ html,body{margin:0;background:var(--bg);color:var(--txt);font:450 14px/1.5 var(-
 .tete h1{margin:0;font:700 22px/1.1 var(--fh)}
 .nom{font:700 22px/1 var(--fh)}
 .nom b{color:var(--acc);font-weight:inherit}
+.nom i{font-style:normal;color:var(--dim)}
 p{margin:0;color:var(--txt2)}
 .dim{color:var(--dim);font-size:13px}
 .err{color:var(--danger);font-size:13px}
@@ -33,6 +34,7 @@ input:focus{border-color:var(--acc-line)}
 .btn.prim{background:var(--prim);border-color:var(--prim);color:#fff}
 .btn.nu{border-color:transparent;color:var(--dim)}
 .btn:disabled{opacity:.55;cursor:default}
+.btn:focus-visible{outline:2px solid var(--acc-line);outline-offset:2px}
 .rang{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .sp{flex:1}
 .carte{border:1px solid var(--line2);background:var(--card);border-radius:2px;padding:16px;display:flex;flex-direction:column;gap:10px}

@@ -51,15 +51,25 @@ async function start () {
   document.fonts?.ready.then(fit)
 
   if (d.action === 'remplir') {
-    $('quoi').textContent = `Remplir ce compte sur ${d.hote} ?`
+    $('quoi').textContent = `Pour remplir ce compte sur ${d.hote}\u00a0:`
     return go()
   }
   const nouveau = d.etat === 'nouveau'
-  $('quoi').textContent = nouveau ? `Enregistrer ce compte de ${d.hote} dans le coffre ?` : `Nouveau mot de passe pour ce compte. Mettre à jour le coffre ?`
+  // A no-break space before ? and :, so the sign never starts a line alone.
+  $('quoi').textContent = nouveau ? `Enregistrer ce compte de ${d.hote} dans le coffre\u202f?` : `Nouveau mot de passe pour ce compte. Mettre à jour le coffre\u202f?`
   $('oui').textContent = nouveau ? 'Enregistrer' : 'Mettre à jour'
   $('compte').classList.add('arrive')
   show('question')
-  $('oui').focus()
+  if (nouveau) {
+    // The name it will carry in the vault, ready to be corrected: Enter saves.
+    $('titre').hidden = true
+    $('nom').hidden = false
+    $('nom').value = d.titre || d.hote
+    $('nom').focus()
+    $('nom').setSelectionRange($('nom').value.length, $('nom').value.length)
+  } else {
+    $('oui').focus()
+  }
 }
 
 async function go () {
@@ -76,8 +86,14 @@ async function go () {
     }
     if (d.etat === 'nouveau') {
       $('oui').disabled = true
-      await api('/comptes', { method: 'POST', body: { hote: d.hote, identifiant: d.identifiant, mdp: d.mdp } })
-      return done(`${d.hote} est dans le coffre.`)
+      const titre = $('nom').value.trim() || d.titre || d.hote
+      $('nom').disabled = true
+      await api('/comptes', { method: 'POST', body: { hote: d.hote, identifiant: d.identifiant, mdp: d.mdp, titre } })
+      // Saved: the name is a title again, nothing left to correct.
+      $('titre').textContent = titre
+      $('titre').hidden = false
+      $('nom').hidden = true
+      return done(`${titre} est dans le coffre.`)
     }
     show('etat')
     const reponse = await toucher(await api('/options', { method: 'POST', body: { action: 'maj', compte: d.compte, hote: d.hote } }))
@@ -88,10 +104,12 @@ async function go () {
   } finally {
     busy = false
     $('oui').disabled = false
+    $('nom').disabled = false
   }
 }
 
 function done (texte) {
+  $('nom').blur()
   $('faitTexte').textContent = texte
   show('fait')
   setTimeout(() => window.close(), 1400)
@@ -102,8 +120,20 @@ function fail (e) {
   show('err', 'boutons')
 }
 
+/* « Pas maintenant »: not offered again for this login on this site until the
+   browser closes (the background keeps it). Escape means the same. */
+async function later () {
+  if (d?.action === 'proposer') await chrome.runtime.sendMessage({ t: 'refus', hote: d.hote, identifiant: d.identifiant }).catch(() => {})
+  window.close()
+}
+
 $('oui').onclick = go
 $('reessayer').onclick = go
-$('non').onclick = () => window.close()
+$('non').onclick = later
 $('annuler').onclick = () => window.close()
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape') { ev.preventDefault(); return $('question').hidden ? window.close() : later() }
+  if (ev.key !== 'Enter' || busy || ev.target?.tagName === 'BUTTON') return
+  if (!$('question').hidden) { ev.preventDefault(); go() } else if (!$('boutons').hidden && !$('reessayer').hidden) { ev.preventDefault(); go() }
+})
 start()

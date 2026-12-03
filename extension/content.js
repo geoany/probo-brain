@@ -5,11 +5,21 @@
  *   accounts of this site (name and login only). Choosing one opens the
  *   extension's window, top left, for a passkey touch, and the touched account
  *   comes back here to be filled in.
- * - On a "new password" field, it offers a generated password.
+ * - A login in two steps (Microsoft, Proton, X: the login alone, then the
+ *   password on the next screen): the first field gets the elephant too, and
+ *   choosing an account fills the login at once, without a touch (the menu shows
+ *   it already). The background keeps that choice for the tab: on the next
+ *   screen, the password field offers that account first, after a touch.
+ * - On a "new password" field, it offers a generated password, kept at once by
+ *   the background: a site that goes on in a way this script cannot see must
+ *   never leave an account behind with a password nobody knows.
  * - When a form with a password is sent, the login and password are handed to the
  *   background. Once the login is over (no password field left on screen, on this
  *   page or the next), the background asks the vault whether it knows them and,
  *   if not, offers to save them in its window: a page change cannot take it away.
+ *
+ * Fields inside OPEN shadow roots count (Reddit draws its fields in web
+ * components): the script walks them and watches them.
  *
  * Everything drawn here lives in a CLOSED shadow root: the page cannot read the
  * list of accounts. Nothing is loaded by URL either: styles go through a
@@ -29,6 +39,11 @@
   let menu = null; let menuEntry = null
   let target = null                   // the fields waiting for a filled account
   let accounts = null; let accountsAt = 0
+  let chosen = null                   // the account picked at the first step of a login in two
+  let quiet = false                   // the script itself is moving the focus (a fill): no menu
+  const settled = new WeakSet()       // entries whose menu is not to open by itself again
+  let observer = null
+  const OBSERVE = { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'style', 'class', 'hidden'] }
 
   const CSS = `
     :host{all:initial}
@@ -40,7 +55,10 @@
     .menu{position:fixed;z-index:3;padding:6px;display:flex;flex-direction:column;gap:2px;min-width:260px;max-width:380px;
       font:500 13px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif;color:#e6e7ec;background:#16161b;
       border:1px solid #2e2e38;border-radius:2px;box-shadow:0 14px 36px rgba(0,0,0,.45)}
-    .t{display:flex;align-items:center;gap:6px;padding:6px 8px 4px;font:600 11px/1 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#6d6f7d}
+    .t{display:flex;align-items:center;gap:6px;padding:6px 8px 4px;font:600 11px/1.2 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#6d6f7d;white-space:nowrap;overflow:hidden}
+    .t span{overflow:hidden;text-overflow:ellipsis}
+    .t b{flex:none;font-weight:inherit}
+    .t svg{flex:none}
     .t svg{color:#68a4f0}
     .row{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:2px;background:transparent;color:inherit;
       font:inherit;text-align:left;cursor:pointer}
@@ -89,30 +107,43 @@
     const e = await send({ t: 'etat' })
     if (!e?.ok || !e.connecte || location.host === e.serveurHote) return
     host = document.createElement('pb-coffre')
+    // A layer above the page: a site that lifts its form (Epic, z-index on its
+    // card) would otherwise draw over the elephants. Inline and !important, so the
+    // page's own styles cannot move it.
+    host.setAttribute('style', 'all:initial!important;position:fixed!important;top:0!important;left:0!important;width:0!important;height:0!important;z-index:2147483647!important;display:block!important')
     shadow = host.attachShadow({ mode: 'closed' })
     const sheet = new CSSStyleSheet()
     sheet.replaceSync(CSS)
     shadow.adoptedStyleSheets = [sheet]
     document.documentElement.appendChild(host)
 
-    scan()
     let t = null
-    new MutationObserver(() => { clearTimeout(t); t = setTimeout(scan, 300) })
-      .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'style', 'class', 'hidden'] })
+    // The elephants follow a field that moves at once (an error line pushes it
+    // down); new fields are looked for a moment later, once the page settled.
+    observer = new MutationObserver(() => { requestAnimationFrame(() => place(false)); clearTimeout(t); t = setTimeout(scan, 300) })
+    observer.observe(document.documentElement, OBSERVE)
+    scan()
     addEventListener('scroll', () => place(false), true)
     addEventListener('resize', () => place(true))
     setInterval(() => place(true), 800)
 
-    document.addEventListener('focusin', ev => { const en = entryOf(ev.target); if (en) openMenu(en, false) }, true)
-    document.addEventListener('pointerdown', ev => { if (menu && !ev.composedPath().includes(host) && ev.target !== menuEntry?.input) closeMenu() }, true)
+    // A field inside a shadow root reaches these listeners retargeted to its host:
+    // the real target is the first node of the composed path.
+    const real = ev => ev.composedPath()[0]
+    document.addEventListener('focusin', ev => { const en = !quiet && entryOf(real(ev)); if (en) openMenu(en, false) }, true)
+    document.addEventListener('pointerdown', ev => { if (menu && !ev.composedPath().includes(host) && real(ev) !== menuEntry?.input) closeMenu() }, true)
     document.addEventListener('keydown', ev => {
       if (ev.key === 'Escape') closeMenu()
-      if (ev.key === 'Enter' && ev.target?.type === 'password') capture(ev.target.form || document)
+      const el = real(ev)
+      if (ev.key === 'Enter' && (el?.type === 'password' || entryOf(el))) capture(el)
     }, true)
     document.addEventListener('submit', ev => capture(ev.target), true)
     document.addEventListener('click', ev => {
-      const b = ev.target?.closest?.('button, input[type=submit], input[type=image], [role=button]')
-      if (b && isSubmit(b)) capture(b.closest('form') || document)
+      // A click in a field that already had the focus (put there by the page) brings no focusin.
+      const en = entryOf(real(ev))
+      if (en && !menu) return openMenu(en, false)
+      const b = real(ev)?.closest?.('button, input[type=submit], input[type=image], [role=button]')
+      if (b && isSubmit(b)) capture(b)
     }, true)
 
     chrome.runtime.onMessage.addListener((m, _sender, reply) => {
@@ -127,47 +158,126 @@
     if (!el.isConnected) return false
     const r = el.getBoundingClientRect()
     if (r.width < 40 || r.height < 14) return false
+    // Off the page to the left or the top, where no scroll can bring it: hidden
+    // there on purpose (Epic keeps its password field at -9613 px until its turn).
+    if (r.right + scrollX <= 0 || r.bottom + scrollY <= 0) return false
     const s = getComputedStyle(el)
     return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05
   }
 
-  function userFieldFor (pass, scope) {
-    const inputs = [...scope.querySelectorAll('input')].filter(i => !i.disabled && visible(i))
-    const byName = inputs.find(i => i.type !== 'password' && /username|email/.test((i.autocomplete || '').toLowerCase()))
-    if (byName) return byName
-    for (let i = inputs.indexOf(pass) - 1; i >= 0; i--) {
-      if (/^(text|email|tel)$/.test(inputs[i].type)) return inputs[i]
+  /* Every input of the page in tree order, those inside OPEN shadow roots
+     included, each newly met root watched like the document. Closed roots, ours
+     among them, stay closed. */
+  const roots = new WeakSet()
+  function deepInputs () {
+    const out = []
+    const walk = root => {
+      for (const el of root.querySelectorAll('*')) {
+        if (el.tagName === 'INPUT') out.push(el)
+        if (el.shadowRoot) {
+          if (!roots.has(el.shadowRoot)) { roots.add(el.shadowRoot); observer?.observe(el.shadowRoot, OBSERVE) }
+          walk(el.shadowRoot)
+        }
+      }
+    }
+    walk(document)
+    return out
+  }
+
+  /** The form a field belongs to, across shadow boundaries; null for a page without one. */
+  function formOf (el) {
+    for (let e = el; e; e = e.getRootNode()?.host) {
+      const f = e.form || e.closest?.('form')
+      if (f) return f
     }
     return null
   }
+  const inScope = (el, form) => !form || formOf(el) === form
+  const acOf = el => (el.getAttribute('autocomplete') || '').toLowerCase()
 
-  function isNewPassword (p, scope) {
-    const ac = (p.autocomplete || '').toLowerCase()
-    if (ac.includes('new-password')) return true
+  /* What a login field looks like, and what it never is. */
+  const TEXTY = /^(text|email|tel)$/
+  const NOT_LOGIN = /search|recherche|query|otp|one-?time|captcha|coupon|promo|postal|zip/i
+  const isTexty = i => TEXTY.test(i.type) && !acOf(i).includes('one-time-code') && !NOT_LOGIN.test(`${i.name} ${i.id} ${i.placeholder || ''}`)
+  const LOGIN = /log-?in|sign-?in|connexion|connecter|identifi|authenti|account|compte|session/i
+  const SIGNUP = /sign-?up|register|inscription|create-?account|creer-un-compte|join/i
+  const NEWSLETTER = /newsletter|abonne|subscribe/i
+  const pageSays = re => re.test(`${location.hostname} ${location.pathname} ${document.title}`)
+
+  /** The login field that goes with a password: named so by the site, or the closest one above it. */
+  function userFieldFor (pass, form) {
+    const fields = deepInputs().filter(i => i !== pass && !i.disabled && isTexty(i) && visible(i) && inScope(i, form))
+    const named = fields.filter(i => /username|email/.test(acOf(i)))
+    const p = pass.getBoundingClientRect()
+    // Login forms are drawn top to bottom: the field just above, or on the left on the same line.
+    const closest = list => list
+      .map(i => ({ i, r: i.getBoundingClientRect() }))
+      .filter(({ r }) => (r.bottom <= p.top + 4 && p.top - r.bottom < 260 && r.right > p.left - 40 && r.left < p.right + 40) ||
+        (Math.abs(r.top - p.top) < 8 && r.right <= p.left + 4))
+      .sort((a, b) => (p.top - a.r.bottom) - (p.top - b.r.bottom))[0]?.i || null
+    return closest(named) || closest(fields) || (form ? named[0] || null : null)
+  }
+
+  function isNewPassword (p, form) {
+    const ac = acOf(p)
     if (ac.includes('current-password')) return false
-    const all = scope.querySelectorAll('input[type=password]').length
-    return all >= 2 ||
-      /new|confirm|signup|sign-up|register|creat|inscri/i.test(`${p.name} ${p.id}`) ||
-      /sign-?up|register|inscription|create-account|creer-un-compte|join/i.test(location.pathname)
+    const shown = deepInputs().filter(i => i.type === 'password' && visible(i) && inScope(i, form)).length
+    if (shown >= 2) return true
+    const signup = SIGNUP.test(location.pathname) || /new|confirm|signup|sign-up|register|creat|inscri/i.test(`${p.name} ${p.id}`)
+    // Some login pages mark their only password new-password (TikTok): the page says login.
+    if (ac.includes('new-password')) return signup || !pageSays(LOGIN)
+    return signup
+  }
+
+  /* The first step of a login in two: a login field with no password beside it,
+     named so by the site, or alone in a form that says it logs in. A newsletter
+     form never counts. */
+  function isFirstStep (i, inputs) {
+    const ac = acOf(i)
+    const strong = /\busername\b/.test(ac) || (/\bemail\b/.test(ac) && ac.includes('webauthn'))
+    const named = /\bemail\b/.test(ac) || i.type === 'email' || /user|login|e-?mail|identifi|account|compte/i.test(`${i.name} ${i.id}`)
+    if (!strong && !named) return false
+    const form = formOf(i)
+    const text = (form?.innerText || '').slice(0, 600)
+    if (NEWSLETTER.test(text)) return false
+    const others = inputs.filter(x => x !== i && visible(x) && inScope(x, form) && (x.type === 'password' || isTexty(x)))
+    if (others.some(x => x.type === 'password')) return false
+    if (strong) return true
+    if (!form || others.length) return false
+    return pageSays(LOGIN) || LOGIN.test(text) || /suivant|next|continu/i.test(text)
   }
 
   function scan () {
-    for (const p of document.querySelectorAll('input[type=password]')) {
-      if (known.has(p) || !visible(p)) continue
+    const inputs = deepInputs()
+    for (const p of inputs) {
+      if (p.type !== 'password' || known.has(p) || !visible(p)) continue
       known.add(p)
-      const form = p.form || p.closest('form') || document
+      const form = formOf(p)
       if (isNewPassword(p, form)) { add({ input: p, kind: 'new', pass: p, form }); continue }
       const user = userFieldFor(p, form)
       add({ input: p, kind: 'login', user, pass: p, form })
-      if (user && !known.has(user)) { known.add(user); add({ input: user, kind: 'login', user, pass: p, form }) }
+      const first = user && entryOf(user)          // a first step whose password just showed up (X)
+      if (first) first.pass = p
+      else if (user && !known.has(user)) { known.add(user); add({ input: user, kind: 'login', user, pass: p, form }) }
+    }
+    for (const i of inputs) {
+      if (known.has(i) || i.disabled || i.readOnly || !isTexty(i) || !visible(i) || !isFirstStep(i, inputs)) continue
+      known.add(i)
+      add({ input: i, kind: 'login', user: i, pass: null, form: formOf(i) })
     }
     place(true)
+    // A field the page focused itself on load (Google, X, Proton): the menu opens
+    // as if the person had clicked there, once.
+    let active = document.activeElement
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
+    const en = entryOf(active)
+    if (en && !menu && !settled.has(en)) { settled.add(en); openMenu(en, false) }
   }
 
   function add (en) {
     const b = document.createElement('button')
-    b.className = 'badge'; b.type = 'button'; b.title = 'Probo Brain'
-    b.setAttribute('aria-label', 'Probo Brain')
+    b.className = 'badge'; b.type = 'button'; b.title = 'Probo Brain Password'
+    b.setAttribute('aria-label', 'Probo Brain Password')
     b.appendChild(draw(ELEPHANT, 18))
     b.addEventListener('mousedown', ev => ev.preventDefault())
     b.addEventListener('click', () => { en.input.focus(); openMenu(en, true) })
@@ -196,12 +306,27 @@
     return 3
   }
 
+  /* A field the page covers (its own dialog, a banner) keeps its elephant hidden:
+     above everything, it would float over whatever hides the field. */
+  function covered (input, r) {
+    // Covered only if no point of its middle line reaches it (Bluesky shows its
+    // welcome dialog over its login form). The field counts through the shadow
+    // hosts it lives in: the page sees those, not the field.
+    const y = r.top + r.height / 2
+    for (const f of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      const top = document.elementsFromPoint(r.left + r.width * f, y).find(n => n !== host)
+      if (!top) return false
+      for (let e = input; e; e = e.getRootNode()?.host) if (e === top || e.contains?.(top) || top.contains?.(e)) return false
+    }
+    return true
+  }
+
   function place (measure) {
     for (let i = entries.length - 1; i >= 0; i--) {
       const en = entries[i]
       if (!en.input.isConnected) { en.badge.remove(); entries.splice(i, 1); continue }
       const r = en.input.getBoundingClientRect()
-      const show = visible(en.input) && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth
+      const show = visible(en.input) && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && !covered(en.input, r)
       en.badge.style.display = show ? 'flex' : 'none'
       if (!show) continue
       if (measure || en.inset == null) en.inset = insetOf(en.input, r)
@@ -258,7 +383,8 @@
     closeMenu()
     menu = el('div', 'menu')
     const t = el('span', 't')
-    t.append(draw(ELEPHANT, 14), document.createTextNode(`Probo Brain · ${location.hostname.replace(/^www\./, '')}`))
+    // The name gives way when room runs short, never the site.
+    t.append(draw(ELEPHANT, 14), el('span', null, 'Probo Brain Password'), el('b', null, `· ${location.hostname.replace(/^www\./, '')}`))
     menu.append(t, ...children)
     shadow.appendChild(menu)
     menuEntry = en
@@ -266,9 +392,9 @@
   }
 
   async function loadAccounts () {
-    if (accounts && Date.now() - accountsAt < 30000) return { ok: true, comptes: accounts }
+    if (accounts && Date.now() - accountsAt < 30000) return { ok: true, comptes: accounts, choisi: chosen }
     const r = await send({ t: 'comptes' })
-    if (r?.ok) { accounts = r.comptes; accountsAt = Date.now() }
+    if (r?.ok) { accounts = r.comptes; accountsAt = Date.now(); if (chosen == null && r.choisi != null) chosen = r.choisi }
     return r
   }
 
@@ -289,7 +415,9 @@
     const r = await loadAccounts()
     if (!r?.ok) { if (explicit) showMenu(en, [el('div', 'msg', r?.erreur || 'Coffre injoignable.')]); return }
     if (!r.comptes.length) { if (explicit) showMenu(en, [el('div', 'msg', 'Aucun compte pour ce site dans le coffre.')]); return }
-    showMenu(en, r.comptes.map(c => {
+    const first = chosen ?? r.choisi
+    const list = [...r.comptes.filter(c => c.id === first), ...r.comptes.filter(c => c.id !== first)]
+    showMenu(en, list.map(c => {
       const row = el('button', 'row'); row.type = 'button'
       const tx = el('span', 'tx'); tx.append(el('b', null, c.titre), el('small', null, c.identifiant || 'sans identifiant'))
       let siteHost = ''
@@ -297,9 +425,18 @@
       row.append(favicon(siteHost || location.hostname, c.titre), tx)
       row.addEventListener('mousedown', ev => ev.preventDefault())
       row.addEventListener('click', () => {
-        target = { user: en.user, pass: en.pass }
-        send({ t: 'remplir', compte: c.id, titre: c.titre, identifiant: c.identifiant })
         closeMenu()
+        const pass = en.pass?.isConnected && visible(en.pass) ? en.pass : null
+        if (!pass) {
+          // The first step of a login in two: the login only, at once. The
+          // background keeps the choice for the password on the next screen.
+          if (en.user && c.identifiant) { setValue(en.user, c.identifiant); rest(en.user) }
+          chosen = c.id
+          send({ t: 'choisir', compte: c.id, identifiant: c.identifiant })
+          return
+        }
+        target = { user: en.user?.isConnected && visible(en.user) ? en.user : null, pass }
+        send({ t: 'remplir', compte: c.id, titre: c.titre, identifiant: c.identifiant })
       })
       return row
     }))
@@ -307,13 +444,30 @@
 
   /* ------------------------------ filling ------------------------------ */
 
-  /** A field the page's framework will notice: the native setter, then the events. */
+  /* A field the page's framework will notice: the native setter, then the events.
+     Like a person: into the field, the value, then out of it. Some forms only take
+     a value when the field is left (Angular's updateOn: 'blur'): without the
+     blur, the site still says « Champ obligatoire » under a filled field. */
   function setValue (input, value) {
     if (!input) return
-    input.focus()
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    input.dispatchEvent(new Event('change', { bubbles: true }))
+    // Focused by the script, not by the person: the menu stays closed.
+    const en = entryOf(input)
+    if (en) settled.add(en)
+    quiet = true
+    try {
+      input.focus()
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      input.blur()
+    } finally { quiet = false }
+  }
+
+  /** The cursor back where the person goes next: Enter then sends the form. */
+  function rest (input) {
+    if (!input?.isConnected) return
+    quiet = true
+    try { input.focus() } finally { quiet = false }
   }
 
   /** Says whether it filled: the window tells about a page that changed meanwhile. */
@@ -321,15 +475,19 @@
     if (!target?.pass?.isConnected) return false
     if (target.user?.isConnected && identifiant) setValue(target.user, identifiant)
     setValue(target.pass, mdp)
+    rest(target.pass)
     target = null
     return true
   }
 
   function fillGenerated (en, mdp) {
-    const scope = en.form || document
-    const fields = [...scope.querySelectorAll('input[type=password]')]
-      .filter(i => visible(i) && !(i.autocomplete || '').toLowerCase().includes('current-password'))
+    const fields = deepInputs().filter(i => i.type === 'password' && visible(i) && inScope(i, en.form) && !acOf(i).includes('current-password'))
     for (const f of fields.length ? fields : [en.input]) setValue(f, mdp)
+    rest(en.input)
+    // Kept now, not at the sending: whatever the site does next, the password
+    // it was given is offered to the vault once the sign-up is over.
+    const user = userFieldFor(en.input, en.form)
+    send({ t: 'retenir', identifiant: user?.value?.trim() || '', mdp, nom: siteName(), genere: true })
   }
 
   /* ------------------------------ saving ------------------------------ */
@@ -343,13 +501,28 @@
     return SENDS.test(`${b.textContent || ''} ${b.getAttribute('aria-label') || ''}`.trim())
   }
 
+  /* The site's own name, when it says it (og:site_name: « GitHub »); the
+     background falls back on the domain. */
+  function siteName () {
+    const meta = sel => document.querySelector(sel)?.content?.trim() || ''
+    const n = meta('meta[property="og:site_name"]') || meta('meta[name="application-name"]') || meta('meta[name="apple-mobile-web-app-title"]')
+    return n.length <= 40 ? n : ''
+  }
+
   function capture (node) {
-    const scope = node?.tagName === 'FORM' ? node : (node?.closest?.('form') || document)
-    const filled = [...scope.querySelectorAll('input[type=password]')].filter(i => i.value)
-    if (!filled.length) return
-    const fresh = filled.find(i => (i.autocomplete || '').toLowerCase().includes('new-password')) || filled[filled.length - 1]
-    const user = userFieldFor(filled[0], scope)
-    send({ t: 'retenir', identifiant: user?.value || '', mdp: fresh.value })
+    const form = node?.tagName === 'FORM' ? node : formOf(node)
+    const inputs = deepInputs().filter(i => inScope(i, form))
+    const filled = inputs.filter(i => i.type === 'password' && i.value)
+    if (!filled.length) {
+      // The first step of a login in two: the login typed is kept for the tab,
+      // the offer at the end of the login needs it.
+      const first = inputs.find(i => i.value && entryOf(i) && !entryOf(i).pass)
+      if (first) send({ t: 'identifiant', identifiant: first.value.trim() })
+      return
+    }
+    const fresh = filled.find(i => acOf(i).includes('new-password')) || filled[filled.length - 1]
+    const user = userFieldFor(filled[0], form)
+    send({ t: 'retenir', identifiant: user?.value?.trim() || '', mdp: fresh.value, nom: siteName() })
     // A login that stays on the page (an app that redraws itself) is looked at
     // again once its form had time to go away.
     setTimeout(propose, 1200)
@@ -361,7 +534,7 @@
      or the next page has none. A refused login shows the field again: nothing is
      offered, and the login typed next replaces the one kept. */
   function propose () {
-    if ([...document.querySelectorAll('input[type=password]')].some(visible)) return
+    if (deepInputs().some(i => i.type === 'password' && visible(i))) return
     send({ t: 'proposer' })
   }
 })()

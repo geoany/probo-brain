@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Probo Brain</title>
+<title>Probo Brain Password</title>
 <link rel="stylesheet" href="style.css">
 <style>
 .page{padding:16px 18px 18px;gap:12px;max-width:none}
@@ -12,7 +12,12 @@
 .fav{width:30px;height:30px;border-radius:2px;background:#f3f5f9;display:flex;align-items:center;justify-content:center;flex:none;color:#5b6170;font:600 13px var(--fu)}
 .fav img{width:18px;height:18px}
 .tx{display:flex;flex-direction:column;min-width:0}
+.tx{flex:1}
 .tx b{font:500 15px/1.2 var(--ft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The name of an account offered to the vault: a title that can be corrected in place. */
+.tx input{height:auto;width:100%;padding:0 0 3px;margin-bottom:3px;border:0;border-bottom:1px dashed var(--line2);border-radius:0;background:transparent;
+  font:500 15px/1.2 var(--ft);color:var(--txt)}
+.tx input:focus{border-bottom:1px solid var(--acc)}
 .tx small{font:500 12px/1.3 var(--fu);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .etat,.fait{display:flex;align-items:center;gap:8px;font:500 13px/1.3 var(--fu);color:var(--txt2)}
 .fait{color:var(--ok)}
@@ -28,9 +33,9 @@
 </head>
 <body>
 <div class="page">
-  <div class="tete"><img src="elephant.svg" alt=""><span class="nom">Probo <b>Brain</b></span></div>
+  <div class="tete"><img src="elephant.svg" alt=""><span class="nom">Probo <b>Brain</b> <i>Password</i></span></div>
   <p id="quoi"></p>
-  <div class="compte" id="compte"><span class="fav" id="fav"></span><span class="tx"><b id="titre"></b><small id="ident"></small></span></div>
+  <div class="compte" id="compte"><span class="fav" id="fav"></span><span class="tx"><b id="titre"></b><input id="nom" maxlength="100" spellcheck="false" aria-label="Nom du compte" hidden><small id="ident"></small></span></div>
   <div class="etat" id="etat" hidden><span class="pense" aria-hidden="true"><i></i><i></i><i></i></span><span>Touche ta passkey (Windows Hello : code, visage ou empreinte)</span></div>
   <div class="fait" id="fait" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.5 5 5 10-11"/></svg><span id="faitTexte"></span></div>
   <p class="err" id="err" hidden></p>

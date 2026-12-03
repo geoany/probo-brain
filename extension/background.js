@@ -12,6 +12,26 @@ chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage())
 
 const icons = new Map()
 const FRESH_MS = 3 * 60 * 1000      // a login sent more than three minutes ago is not offered anymore
+const GENERATED_MS = 30 * 60 * 1000 // a generated password waits longer: a sign-up form takes time
+const STEP_MS = 10 * 60 * 1000      // what the first step of a login in two leaves for the second
+
+/* What this tab left in session storage (gone with the browser), if it is about this
+   site and still fresh. */
+async function kept (prefix, tab, host, ms) {
+  const key = `${prefix}:${tab.id}`
+  const v = (await chrome.storage.session.get(key))[key]
+  return v && v.hote === host && Date.now() - v.le < ms ? v : null
+}
+
+/* A name for an account saved from this site, when the page does not say it:
+   the domain's own label, « deezer » for account.deezer.com. */
+function nameOf (host) {
+  const parts = cleanHost(host).split('.')
+  let label = parts.length >= 2 ? parts[parts.length - 2] : parts[0]
+  if (parts.length >= 3 && /^(co|com|org|net|gouv|ac|asso)$/.test(label)) label = parts[parts.length - 3]
+  return label ? label[0].toUpperCase() + label.slice(1) : host
+}
+const refusal = (host, login) => `refus:${host}|${String(login || '').trim().toLowerCase()}`
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   handle(m, sender).then(r => reply({ ok: true, ...r }), e => reply({ ok: false, erreur: e.message, statut: e.status }))
@@ -23,6 +43,7 @@ const hostOfTab = tab => { try { return cleanHost(new URL(tab.url).hostname) } c
 async function handle (m, sender) {
   const tab = sender.tab
   const host = tab ? hostOfTab(tab) : ''
+  if (!tab && !['etat', 'icone', 'generer', 'refus'].includes(m.t)) throw new Error('message sans onglet')
   switch (m.t) {
     case 'etat': {
       const c = await config()
@@ -30,8 +51,21 @@ async function handle (m, sender) {
       try { serveurHote = new URL(c.serveur).host } catch {}
       return { connecte: !!c.jeton, serveurHote }
     }
-    case 'comptes':
-      return { hote: host, comptes: (await api(`/comptes?hote=${encodeURIComponent(host)}`)).comptes }
+    case 'comptes': {
+      const choix = await kept('choix', tab, host, STEP_MS)
+      return { hote: host, comptes: (await api(`/comptes?hote=${encodeURIComponent(host)}`)).comptes, choisi: choix?.compte ?? null }
+    }
+    case 'choisir':
+      // The first step of a login in two: the account picked, for the password on
+      // the next screen, and its login, for an offer at the end.
+      await chrome.storage.session.set({
+        [`choix:${tab.id}`]: { hote: host, compte: m.compte, le: Date.now() },
+        [`ident:${tab.id}`]: { hote: host, identifiant: String(m.identifiant || ''), le: Date.now() }
+      })
+      return {}
+    case 'identifiant':
+      if (m.identifiant) await chrome.storage.session.set({ [`ident:${tab.id}`]: { hote: host, identifiant: String(m.identifiant), le: Date.now() } })
+      return {}
     case 'icone':
       return { url: await iconOf(m.hote) }
     case 'generer':
@@ -39,9 +73,26 @@ async function handle (m, sender) {
     case 'remplir':
       await openWindow(tab, { action: 'remplir', compte: m.compte, hote: host, titre: m.titre, identifiant: m.identifiant })
       return {}
-    case 'retenir':
+    case 'retenir': {
       if (!m.mdp) return {}
-      await chrome.storage.session.set({ [`att:${tab.id}`]: { hote: host, identifiant: String(m.identifiant || ''), mdp: String(m.mdp), le: Date.now() } })
+      const before = await kept('att', tab, host, GENERATED_MS)
+      const ident = m.identifiant ? null : await kept('ident', tab, host, STEP_MS)
+      await chrome.storage.session.set({
+        [`att:${tab.id}`]: {
+          hote: host,
+          identifiant: String(m.identifiant || ident?.identifiant || ''),
+          mdp: String(m.mdp),
+          nom: String(m.nom || before?.nom || ''),
+          // Generated here: sent or not, it is offered once the sign-up is over.
+          genere: !!m.genere || (!!before?.genere && before.mdp === m.mdp),
+          le: Date.now()
+        }
+      })
+      return {}
+    }
+    case 'refus':
+      // « Pas maintenant »: this login on this site is not offered again until the browser closes.
+      await chrome.storage.session.set({ [refusal(cleanHost(m.hote), m.identifiant)]: Date.now() })
       return {}
     case 'proposer':
       return { ouvert: await offer(tab) }
@@ -64,10 +115,13 @@ async function offer (tab) {
     const att = (await chrome.storage.session.get(key))[key]
     if (!att) return false
     await chrome.storage.session.remove(key)
-    if (Date.now() - att.le > FRESH_MS) return false
+    if (Date.now() - att.le > (att.genere ? GENERATED_MS : FRESH_MS)) return false
+    const refused = refusal(att.hote, att.identifiant)
+    if ((await chrome.storage.session.get(refused))[refused]) return false
     const v = await api('/verifier', { method: 'POST', body: { hote: att.hote, identifiant: att.identifiant, mdp: att.mdp } })
     if (v.etat !== 'nouveau' && v.etat !== 'different') return false
-    await openWindow(tab, { action: 'proposer', etat: v.etat, compte: v.compte, titre: v.titre, hote: att.hote, identifiant: att.identifiant, mdp: att.mdp })
+    const titre = v.etat === 'nouveau' ? (att.nom || nameOf(att.hote)) : v.titre
+    await openWindow(tab, { action: 'proposer', etat: v.etat, compte: v.compte, titre, hote: att.hote, identifiant: att.identifiant, mdp: att.mdp })
     return true
   } finally { offering.delete(tab.id) }
 }
