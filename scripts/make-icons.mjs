@@ -14,6 +14,11 @@
  *
  * Output in web/public/: icon-192.png, icon-512.png (any), icon-maskable-512.png,
  * icon-180.png (apple), favicon.ico (16, 32, 48).
+ *
+ * Then the browser extension's icons, the same elephant on a dark tile, from
+ * extension/logo.svg (48 px and up) and extension/logo-petit.svg (32 px and
+ * under: larger in its square, a thicker line): extension/icon-16.png,
+ * icon-32.png, icon-48.png, icon-128.png.
  */
 import { spawn } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -21,6 +26,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), '..', 'web', 'public')
+const ext = join(dirname(fileURLToPath(import.meta.url)), '..', 'extension')
 const svg = readFileSync(join(pub, 'icon.svg'), 'utf8')
 const GROUND = '#0e0e11'
 
@@ -64,6 +70,17 @@ for (const o of OUT) {
   png[o.file] = Buffer.from(r.result.data, 'base64')
   if (!o.file.startsWith('ico-')) writeFileSync(join(pub, o.file), png[o.file])
 }
+
+/* The extension: its own two drawings, each at the sizes it is made for. */
+const extPage = (file, size) => `<!doctype html><html><head><style>body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style></head><body>${readFileSync(join(ext, file), 'utf8')}</body></html>`
+for (const size of [16, 32, 48, 128]) {
+  await cmd('Emulation.setDeviceMetricsOverride', { width: size, height: size, deviceScaleFactor: 1, mobile: false })
+  await cmd('Page.navigate', { url: 'data:text/html;base64,' + Buffer.from(extPage(size <= 32 ? 'logo-petit.svg' : 'logo.svg', size)).toString('base64') })
+  await sleep(500)
+  const r = await cmd('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: size, height: size, scale: 1 } })
+  writeFileSync(join(ext, `icon-${size}.png`), Buffer.from(r.result.data, 'base64'))
+}
+
 ws.close()
 ch.kill()
 
@@ -81,4 +98,4 @@ imgs.forEach((im, i) => {
   offset += im.data.length
 })
 writeFileSync(join(pub, 'favicon.ico'), Buffer.concat([head, ...imgs.map(im => im.data)]))
-console.log('icons written to', pub)
+console.log('icons written to', pub, 'and', ext)
