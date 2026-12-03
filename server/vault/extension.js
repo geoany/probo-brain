@@ -29,6 +29,7 @@ import { comptes, cleServeur, scellerCompte, sertA } from './comptes.js'
 import { authenticationOptions, verifyTouch, checkCode, RP_ID } from './human.js'
 import { telegram } from './agents.js'
 import { icone, envoyerIcone, HOST } from './icones.js'
+import { equivalent } from './domaines.js'
 
 const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/
 const ACTIONS = ['remplir', 'maj']
@@ -86,15 +87,20 @@ extension.use((req, res, next) => {
 
 extension.get('/etat', w((req, res) => res.json({ nom: req.ext.nom, rpId: RP_ID, coffre: !!cleServeur() })))
 
-/** The accounts of a site: names and logins, never a password. */
+/* A page of the account's own domain, or of an equivalent one (a Microsoft
+   account on login.live.com): see domaines.js, which only this door reads. */
+const servesOn = (c, host) => sertA(c, host) || (!!c.domaine && equivalent(c.domaine, host))
+
+/** The accounts of a site, its own domain first: names and logins, never a password. */
 function accountsFor (host) {
-  return comptes().filter(c => sertA(c, host))
+  const all = comptes().filter(c => servesOn(c, host))
+  return [...all.filter(c => sertA(c, host)), ...all.filter(c => !sertA(c, host))]
 }
 
 function accountFor (id, host) {
   const c = comptes().find(x => x.id === Number(id))
   if (!c) throw fail(404, 'compte introuvable')
-  if (!sertA(c, host)) throw fail(403, `ce compte ne sert pas sur ${host}`)
+  if (!servesOn(c, host)) throw fail(403, `ce compte ne sert pas sur ${host}`)
   return c
 }
 
