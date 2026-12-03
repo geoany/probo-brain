@@ -1,36 +1,95 @@
 import { useEffect, useRef, useState } from 'react'
 import { jouer } from './fx.js'
 import { Attente } from './Vault.jsx'
-import { IconCadenas, IconPlus } from './Icons.jsx'
+import Journal from './Journal.jsx'
+import { Groupe, Ligne } from './settings-ui.jsx'
+import { IconCadenas, IconPlus, IconSearch, IconSun, IconJournal, IconLeft, IconRight } from './Icons.jsx'
 import {
   creerPasskey, toucher, envelopperPrf, appareilLocal, nouvelAppareil, envelopperAppareil, oublierAppareil, scellerElement
 } from './vault-crypto.js'
 import { c, useCoffre, hostOf, when, deviceName, passkeyError } from './vault-state.jsx'
 import './vault.css'
 
-/**
- * The settings of the app, one section per brick. The vault's section holds
- * what is not used every day: passkeys, this device, the backup key, the Passky
- * import. It needs the vault open (the key wraps the new envelopes and encrypts
- * the import); closed, it offers to open it.
+/*
+ * The settings of the app (DESIGN.md, "Settings"): a column of sections on the
+ * left, with a search, and the chosen section's page on the right. A page is
+ * made of groups of rows (settings-ui.jsx), nothing else. On a phone, the
+ * column is a screen of its own and a section opens over it, with a way back.
+ *
+ * A new section: one entry in SECTIONS, one component below, built from
+ * <Groupe> and <Ligne>. Its `mots` are what the search finds it by, besides its
+ * title: the words of its rows.
  */
-export default function Settings ({ visible, onCoffre }) {
+export const SECTIONS = [
+  { id: 'apparence', titre: 'Apparence', Icone: IconSun, mots: 'thème couleurs sombre clair graphite encre' },
+  { id: 'coffre', titre: 'Coffre', Icone: IconCadenas, mots: 'passkeys cet appareil clé de secours importer passky extension du navigateur brave mots de passe' },
+  { id: 'journal', titre: 'Journal', Icone: IconJournal, mots: 'agents assistant llm log activité usages du coffre nuit knowledge mcp historique' }
+]
+
+const plat = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+export default function Settings ({ visible, section, direct, onSection, onCoffre, theme, onTheme }) {
   const { reloadState } = useCoffre()
-  const root = useRef(null)
-  useEffect(() => { if (visible) reloadState() }, [visible, reloadState])
-  // Like any view: its lines come in from the right, one after the other.
-  useEffect(() => { if (visible) { try { jouer(root.current, 1, '.reglages h2, .cofpage > *') } catch {} } }, [visible])
+  const [q, setQ] = useState('')
+  // On a phone: the column of sections (true), or one section's page.
+  const [liste, setListe] = useState(true)
+  const page = useRef(null)
+  const found = SECTIONS.filter(s => plat(`${s.titre} ${s.mots}`).includes(plat(q.trim())))
+  const cur = SECTIONS.find(s => s.id === section) || SECTIONS[0]
+
+  useEffect(() => { if (visible) { reloadState(); setListe(!direct) } }, [visible, direct, reloadState])
+  // Searching moves to the first section found, when the current one is not.
+  useEffect(() => { if (found.length && !found.includes(cur)) onSection(found[0].id) }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Like any view: the page's blocks come in from the right, one after the other.
+  useEffect(() => { if (visible) { try { jouer(page.current, 1, '.rg-page > *') } catch {} } }, [visible, cur.id, liste])
+
   if (!visible) return null
+  const ouvrir = id => { onSection(id); setListe(false) }
   return (
-    <div className="reglages" ref={root}>
-      <section>
-        <h2>Coffre</h2>
-        <SectionCoffre onCoffre={onCoffre} />
-      </section>
+    <div className={`rg${liste ? ' liste' : ''}`}>
+      <nav className="rg-nav">
+        <div className="coffind rg-find">
+          <IconSearch size={15} />
+          <input className="champ" placeholder="Rechercher" value={q} onChange={e => setQ(e.target.value)} />
+        </div>
+        {found.map(s => (
+          <button key={s.id} className={`sitem${s.id === cur.id ? ' on' : ''}`} onClick={() => ouvrir(s.id)}>
+            <span className="i"><s.Icone size={16} /></span><span className="lb">{s.titre}</span>
+            <span className="rg-chev"><IconRight size={14} /></span>
+          </button>
+        ))}
+        {!found.length ? <p className="cofdim rg-rien">Aucun réglage ne parle de « {q.trim()} ».</p> : null}
+      </nav>
+      <div className="rg-page" ref={page}>
+        <button className="btn nu sm rg-retour" onClick={() => setListe(true)}><IconLeft size={14} />Réglages</button>
+        <h2 className="rg-titre">{cur.titre}</h2>
+        {cur.id === 'apparence' ? <SectionApparence theme={theme} onTheme={onTheme} /> : null}
+        {cur.id === 'coffre' ? <SectionCoffre onCoffre={onCoffre} /> : null}
+        {cur.id === 'journal' ? <Journal visible /> : null}
+      </div>
     </div>
   )
 }
 
+function SectionApparence ({ theme, onTheme }) {
+  return (
+    <Groupe titre="Thème" note="Sur un ordinateur, le soleil et la lune de la barre du haut font la même chose.">
+      <Ligne titre="Couleurs" desc="Graphite, le sombre, ou Encre claire, un papier teinté de bleu. Mêmes formes, même repère bleu.">
+        <div className="seg">
+          <button className={theme === 'dark' ? 'on' : ''} onClick={() => onTheme('dark')}>Graphite</button>
+          <button className={theme === 'light' ? 'on' : ''} onClick={() => onTheme('light')}>Encre claire</button>
+        </div>
+      </Ligne>
+    </Groupe>
+  )
+}
+
+/*
+ * The vault's section holds what is not used every day: passkeys, this
+ * device, the backup key, the Passky import, the browser extension. It needs
+ * the vault open (the key wraps the new envelopes and encrypts the import);
+ * closed, it offers to open it.
+ */
 function SectionCoffre ({ onCoffre }) {
   const { etat, open, elements, vk, occupe, erreur: unlockError, needsBackup, backupToShow, reloadState: onEtat, load: onCharger, keepBackup: onGarderSecours, unlock, onToast } = useCoffre()
   const [code, setCode] = useState('')
@@ -85,66 +144,72 @@ function SectionCoffre ({ onCoffre }) {
 
   if (!open) {
     return (
-      <div className="cofpage">
+      <Groupe note={unlockError ? <span className="coferr">{unlockError}</span> : null}>
         {needsBackup || backupToShow
-          ? <p className="cofdim">L'ouverture du coffre attend une dernière étape. <button className="btn nu sm" onClick={onCoffre}>Aller au coffre</button></p>
-          : <>
-              <p className="cofdim">Le coffre est fermé. Ouvre-le pour gérer les passkeys, la clé de secours et l'import.</p>
-              <div className="cofrang">
-                <button className="btn" disabled={occupe || !etat?.initialise} onClick={unlock}>{occupe ? <Attente /> : <><IconCadenas size={14} />Ouvrir le coffre</>}</button>
-              </div>
-              {unlockError ? <p className="coferr">{unlockError}</p> : null}
-              {etat && !etat.initialise ? <p className="cofdim">Le coffre n'est pas encore en route : <button className="btn nu sm" onClick={onCoffre}>le mettre en route</button>.</p> : null}
-            </>}
-      </div>
+          ? <Ligne devant={<IconCadenas size={16} />} titre="Une dernière étape" desc="L'ouverture du coffre attend une dernière étape, sur l'écran du coffre.">
+              <button className="btn sm" onClick={onCoffre}>Aller au coffre</button>
+            </Ligne>
+          : etat && !etat.initialise
+            ? <Ligne devant={<IconCadenas size={16} />} titre="Le coffre n'est pas en route" desc="Une passkey et une appli d'authentification, une seule fois.">
+                <button className="btn sm" onClick={onCoffre}>Le mettre en route</button>
+              </Ligne>
+            : <Ligne devant={<IconCadenas size={16} />} titre="Le coffre est fermé" desc="Ouvre-le pour gérer les passkeys, la clé de secours, l'import et l'extension.">
+                <button className="btn sm" disabled={occupe || !etat?.initialise} onClick={unlock}>{occupe ? <Attente /> : 'Ouvrir le coffre'}</button>
+              </Ligne>}
+      </Groupe>
     )
   }
 
   return (
-    <div className="cofpage">
-      <h3>Passkeys</h3>
-      {(etat.passkeys || []).map(p => (
-        <div key={p.id} className="cofligne">
-          <b>{p.nom}</b> <span className="cofdim">créée {when(p.cree_le)}, utilisée {when(p.vu_le)}</span>
-          <span className="cofesp" />
-          {etat.passkeys.length > 1
-            ? removeId === p.id
-              ? <button className="btn danger sm" disabled={code.length !== 6} onClick={() => c('DELETE', `/passkeys/${p.id}`, { code }).then(() => { setRemoveId(null); setCode(''); onEtat() }, e => setErreur(e.message))}>Retirer (code ci-dessous)</button>
-              : <button className="btn nu sm" onClick={() => setRemoveId(p.id)}>Retirer</button>
-            : null}
-        </div>
-      ))}
-      <div className="cofrang cofajout">
-        <input className="champ" value={nom} onChange={e => setNom(e.target.value)} placeholder="Nom de l'appareil" />
-        <input className="champ cofcourt" inputMode="numeric" placeholder="Code appli" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
-        <button className="btn" disabled={code.length !== 6} onClick={addPasskey}><IconPlus size={14} />Ajouter une passkey</button>
-      </div>
-      <p className="cofdim">Une passkey enregistrée dans le Gestionnaire de mots de passe de Google suit ton compte, du téléphone à Chrome sur le PC : la plupart du temps, une seule suffit.</p>
-      {erreur ? <p className="coferr">{erreur}</p> : null}
-
-      <h3>Cet appareil</h3>
-      {device
-        ? <div className="cofligne">Il garde une moitié de la clé du coffre (sa passkey ne fait pas de PRF ici).
-            <span className="cofesp" />
-            <button className="btn nu sm" onClick={async () => { await c('DELETE', `/appareil/${device.id}`).catch(() => {}); await oublierAppareil(); setDevice(null) }}>L'oublier</button>
+    <>
+      <Groupe titre="Passkeys" note="Une passkey enregistrée dans le Gestionnaire de mots de passe de Google suit ton compte, du téléphone à Chrome sur le PC : la plupart du temps, une seule suffit.">
+        {(etat.passkeys || []).map(p => (
+          <Ligne key={p.id} titre={p.nom} desc={`Créée ${when(p.cree_le)}, utilisée ${when(p.vu_le)}`}>
+            {etat.passkeys.length > 1
+              ? removeId === p.id
+                ? <button className="btn danger sm" disabled={code.length !== 6} onClick={() => c('DELETE', `/passkeys/${p.id}`, { code }).then(() => { setRemoveId(null); setCode(''); onEtat() }, e => setErreur(e.message))}>Retirer (code ci-dessous)</button>
+                : <button className="btn nu sm" onClick={() => setRemoveId(p.id)}>Retirer</button>
+              : null}
+          </Ligne>
+        ))}
+        <Ligne pile titre="Ajouter une passkey" desc="Le code à six chiffres de ton appli d'authentification, puis deux touches de passkey.">
+          <div className="cofrang cofajout">
+            <input className="champ" value={nom} onChange={e => setNom(e.target.value)} placeholder="Nom de l'appareil" />
+            <input className="champ cofcourt" inputMode="numeric" placeholder="Code appli" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+            <button className="btn" disabled={code.length !== 6} onClick={addPasskey}><IconPlus size={14} />Ajouter</button>
           </div>
-        : <p className="cofdim">La passkey ouvre le coffre directement, rien n'est gardé sur l'appareil.</p>}
+        </Ligne>
+      </Groupe>
+      {erreur ? <p className="coferr rg-erreur">{erreur}</p> : null}
 
-      <h3>Clé de secours</h3>
-      {etat.sequestre
-        ? <p className="cofdim">Gardée sur le serveur depuis le {when(etat.sequestre)}, tu n'as rien à noter. Si tu perds toutes tes passkeys : écran du coffre, « J'ai perdu mes passkeys », ton code d'appli, {etat.delaiH ?? 24} h d'attente annoncées sur Telegram, ton code encore.</p>
-        : <p className="coferr">Aucune clé de secours gardée sur le serveur.</p>}
-      <button className="btn sm" onClick={() => onGarderSecours().catch(e => setErreur(e.message))}>{etat.sequestre ? 'Changer la clé de secours' : 'Garder une clé de secours sur le serveur'}</button>
+      <Groupe titre="Cet appareil">
+        {device
+          ? <Ligne titre="Une moitié de la clé est gardée ici" desc="Sa passkey ne fait pas de PRF sur cet appareil : il garde une moitié de la clé du coffre, le serveur l'autre.">
+              <button className="btn nu sm" onClick={async () => { await c('DELETE', `/appareil/${device.id}`).catch(() => {}); await oublierAppareil(); setDevice(null) }}>L'oublier</button>
+            </Ligne>
+          : <Ligne titre="Rien n'est gardé ici" desc="La passkey ouvre le coffre directement." />}
+      </Groupe>
 
-      <h3>Importer depuis Passky</h3>
-      <p className="cofdim">Sur vault.passky.org : Réglages, puis Export (le fichier JSON en clair). Il est déchiffré et rechiffré ici, dans ce navigateur : le serveur ne le voit jamais en clair.</p>
-      <label className="btn sm cofimport">Choisir le fichier
-        <input type="file" accept=".json,application/json" onChange={e => e.target.files?.[0] && importer(e.target.files[0])} />
-      </label>
-      {imp ? <p>{imp}</p> : null}
+      <Groupe titre="Clé de secours">
+        {etat.sequestre
+          ? <Ligne titre="Gardée sur le serveur" desc={`Depuis le ${when(etat.sequestre)}, tu n'as rien à noter. Si tu perds toutes tes passkeys : écran du coffre, « J'ai perdu mes passkeys », ton code d'appli, ${etat.delaiH ?? 24} h d'attente annoncées sur Telegram, ton code encore.`}>
+              <button className="btn sm" onClick={() => onGarderSecours().catch(e => setErreur(e.message))}>Changer</button>
+            </Ligne>
+          : <Ligne titre={<span className="coferr">Aucune clé de secours</span>} desc="Si tu perds toutes tes passkeys, rien ne rouvrira le coffre.">
+              <button className="btn sm prim" onClick={() => onGarderSecours().catch(e => setErreur(e.message))}>En garder une</button>
+            </Ligne>}
+      </Groupe>
+
+      <Groupe titre="Importer" note={imp || null}>
+        <Ligne titre="Depuis Passky" desc="Sur vault.passky.org : Réglages, puis Export (le fichier JSON en clair). Il est déchiffré et rechiffré dans ce navigateur : le serveur ne le voit jamais en clair.">
+          <label className="btn sm cofimport">Choisir le fichier
+            <input type="file" accept=".json,application/json" onChange={e => e.target.files?.[0] && importer(e.target.files[0])} />
+          </label>
+        </Ligne>
+      </Groupe>
 
       <Extensions onToast={onToast} />
-    </div>
+    </>
   )
 }
 
@@ -156,19 +221,16 @@ function Extensions ({ onToast }) {
   const reload = () => c('GET', '/extensions').then(r => setList(r.extensions)).catch(() => setList([]))
   useEffect(() => { reload() }, [])
   return (
-    <>
-      <h3>Extension du navigateur</h3>
+    <Groupe titre="Extension du navigateur">
       {list && list.length
         ? list.map(e => (
-          <div key={e.id} className="cofligne">
-            <b>{e.nom}</b> <span className="cofdim">connectée {when(e.cree_le)}, utilisée {when(e.vu_le)}</span>
-            <span className="cofesp" />
+          <Ligne key={e.id} titre={e.nom} desc={`Connectée ${when(e.cree_le)}, utilisée ${when(e.vu_le)}`}>
             {removeId === e.id
               ? <button className="btn danger sm" onClick={() => c('DELETE', `/extensions/${e.id}`).then(() => { setRemoveId(null); onToast?.(`${e.nom} retirée`); reload() })}>Retirer pour de bon</button>
               : <button className="btn nu sm" onClick={() => setRemoveId(e.id)}>Retirer</button>}
-          </div>
+          </Ligne>
         ))
-        : <p className="cofdim">Aucune. L'extension (dossier <code>extension/</code> du dépôt) remplit tes connexions dans Brave après une touche de passkey, génère les mots de passe et propose d'enregistrer les nouveaux comptes. Dans Brave : brave://extensions, mode développeur, « Charger l'extension non empaquetée », puis ce dossier.</p>}
-    </>
+        : <Ligne titre="Aucune" desc={<>L'extension (dossier <code>extension/</code> du dépôt) remplit tes connexions dans Brave après une touche de passkey, génère les mots de passe et propose d'enregistrer les nouveaux comptes. Dans Brave : brave://extensions, mode développeur, « Charger l'extension non empaquetée », puis ce dossier.</>} />}
+    </Groupe>
   )
 }

@@ -117,6 +117,11 @@ export default function App () {
   const [chatDock, setChatDock] = useState(() => store.get('agenda.chatDock', 'right'))
   const [chatWindow, setChatWindow] = useState(() => store.get('agenda.chatFenetre', null))
   const [theme, setTheme] = useState(() => store.get('agenda.theme', 'dark'))
+  // The settings' section, kept from one visit to the next. `direct`: opened on
+  // a given section (from the vault), so a phone skips the column of sections.
+  const [reglages, setReglages] = useState(() => ({ section: store.get('agenda.reglages', 'apparence'), direct: false }))
+  const ouvrirReglages = section => { setReglages(r => ({ section: section || r.section, direct: !!section })); setView('reglages') }
+  const choisirReglage = section => { store.set('agenda.reglages', section); setReglages({ section, direct: true }) }
   const [selection, setSelection] = useState(() => new Set())
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -1098,7 +1103,7 @@ export default function App () {
           state={state} busy={busy}
           sideOpen={sideOpen} onToggleSide={() => setSideOpen(o => !o)}
           theme={theme} onToggleTheme={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
-          onReglages={() => setView('reglages')}
+          onReglages={() => ouvrirReglages()}
           onPrev={() => setCursor(c => addDays(c, view === 'week' ? -7 : -1))}
           onNext={() => setCursor(c => addDays(c, view === 'week' ? 7 : 1))}
           onAller={ancre => setPicker({ type: 'aller', ancre })}
@@ -1164,8 +1169,11 @@ export default function App () {
         {/* The vault too: its key stays in memory from one screen to the next,
             shared with the settings, until it is closed. */}
         <CoffreProvider onToast={setToast}>
-          <Coffre visible={view === 'coffre'} onToast={setToast} onReglages={() => setView('reglages')} />
-          <Settings visible={view === 'reglages'} onCoffre={() => setView('coffre')} />
+          <Coffre visible={view === 'coffre'} onToast={setToast} onReglages={() => ouvrirReglages('coffre')} />
+          <Settings
+            visible={view === 'reglages'} section={reglages.section} direct={reglages.direct} onSection={choisirReglage}
+            onCoffre={() => setView('coffre')} theme={theme} onTheme={setTheme}
+          />
         </CoffreProvider>
 
         {selection.size > 0 && view !== 'chat'

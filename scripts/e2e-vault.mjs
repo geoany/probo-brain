@@ -292,7 +292,7 @@ try {
   await typeInto('.cofcarte input.cofmono', backupKey.toLowerCase())
   await typeInto('.cofcarte input[inputmode=numeric]', totp(secret))
   await click('Ouvrir')
-  await waitFor('document.querySelector(".reglages")?.innerText.includes("Passkeys")', 'reglages apres secours')
+  await waitFor('document.querySelector(".rg")?.innerText.includes("Ajouter une passkey")', 'reglages apres secours')
   ok(true, 'rouvert par la clé de secours + code, les réglages s\'ouvrent')
   const toVault = () => clickTitle('Les mots de passe')
 
@@ -320,7 +320,7 @@ try {
   await waitFor('document.querySelector(".cof")?.innerText.includes("attente est finie")', 'la recuperation prete')
   await typeInto('.cofcarte input[inputmode=numeric]', totp(secret))
   await click('Ouvrir le coffre')
-  await waitFor('document.querySelector(".reglages")?.innerText.includes("Passkeys")', 'coffre ouvert par recuperation')
+  await waitFor('document.querySelector(".rg")?.innerText.includes("Ajouter une passkey")', 'coffre ouvert par recuperation')
   ok(!readSetting('recuperation'), 'récupération menée au bout : coffre ouvert sans passkey ni clé tapée')
   await capture('10-reglages-secours', 1280)
   await capture('10-reglages-tel', 400)
@@ -337,7 +337,7 @@ try {
   ok(!!readSetting('sequestre') && readSetting('secours_auth') !== authBefore, 'coffre sans séquestre : clé neuve, gardée sur le serveur, sans rien demander')
   backupKey = ouvrir(readSetting('sequestre')).cle
   await clickTitle('Réglages')
-  await waitFor('!!document.querySelector(".reglages .cofimport")', 'les reglages du coffre')
+  await waitFor('!!document.querySelector(".rg .cofimport")', 'les reglages du coffre')
 
   /* 9. Passky import */
   const passkyExport = join(tmp, 'passky_export.json')
@@ -349,8 +349,8 @@ try {
   const { root } = await send('DOM.getDocument')
   const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '.cofimport input' })
   await send('DOM.setFileInputFiles', { nodeId, files: [passkyExport] })
-  await waitFor('document.querySelector(".reglages")?.innerText.includes("importés")', 'le message d\'import')
-  const msg = await js('document.querySelector(".reglages").innerText')
+  await waitFor('document.querySelector(".rg")?.innerText.includes("importés")', 'le message d\'import')
+  const msg = await js('document.querySelector(".rg").innerText')
   ok(/2 comptes importés, 1 déjà présent/.test(msg), 'import Passky : 2 neufs, 1 doublon écarté')
   ok(!JSON.stringify(cdb.prepare('SELECT * FROM elements').all()).includes('ovh-mdp-1'), 'import : rien en clair en base')
   await capture('8-reglages', 1280)
@@ -364,9 +364,18 @@ try {
   await js(`(() => { const l = [...document.querySelectorAll('.cofajout input')]; return true })()`)
   await typeInto('.cofajout input', 'Sans PRF', 0)
   await typeInto('.cofajout input', totp(secret), 1)
-  await click('Ajouter une passkey', '.reglages')
-  await waitFor('document.querySelector(".reglages")?.innerText.includes("Il garde une moitié")', 'appareil enregistre', 12000)
+  await click('Ajouter', '.rg')
+  await waitFor('document.querySelector(".rg")?.innerText.includes("Une moitié de la clé")', 'appareil enregistre', 12000)
   ok(cdb.prepare("SELECT COUNT(*) n FROM enveloppes WHERE type = 'appareil' AND ct != ''").get().n === 1, 'enveloppe appareil posée')
+
+  /* 10 bis. the Journal in the settings: the agents' uses of the vault, never a value */
+  await js(`(() => { [...document.querySelectorAll('.rg-nav .sitem')].find(b => b.textContent.includes('Journal')).click(); return true })()`)
+  await click('Coffre', '.jl-filtres')
+  await waitFor('document.querySelector(".rg-page")?.innerText.includes("Appel HTTP · echo-libre")', 'le journal du coffre')
+  const journal = await js('document.querySelector(".rg-page").innerText')
+  ok(/Appel HTTP · echo-libre/.test(journal) && /Passkey ajoutée/.test(journal), 'Journal : les appels des agents et les gestes du coffre, par jour')
+  ok(!journal.includes(FREE_PASSWORD), 'Journal : aucune valeur')
+  await capture('10-journal', 1280)
   await toVault()
   await click('Fermer')
   await waitFor('!!document.querySelector(".cofgros")', 'le verrou')
