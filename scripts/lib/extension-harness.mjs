@@ -8,8 +8,9 @@
  *
  * Every page of the extension gets a virtual authenticator holding the vault's
  * passkey the moment it is created, before its script runs (auto-attach with
- * waitForDebuggerOnStart): the extension makes its own passkey touches, as it
- * does in a real browser with Windows Hello.
+ * waitForDebuggerOnStart), the panel's frames inside web pages included: the
+ * extension makes its own passkey touches, as it does in a real browser with
+ * Windows Hello.
  */
 import { mkdtempSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,6 +22,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 export const EXT_DIR = resolve(here, '../../extension')
 
 export const pause = ms => new Promise(r => setTimeout(r, ms))
+const trace = (what, details = {}) => { if (process.env.E2E_TRACE) console.log(`  >>  ${Date.now()} ${what} ${JSON.stringify(details)}`) }
 const VIRTUAL = { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true }
 const b64u = s => s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 
@@ -131,9 +133,12 @@ export async function startHarness ({ browser = process.env.E2E_BROWSER || '/usr
   let credential = null          // the vault's passkey, copied into each extension page
   const sessions = new Map()     // targetId -> sessionId
   const touches = []             // the extension pages that received the passkey
-  const windows = []             // the extension's windows: { targetId, sessionId }
-  // For the next extension windows: auto false, a touch that never comes; uv false, a touch refused.
+  const panels = []              // the extension's panels: { targetId, sessionId, tab } (tab: opened in a tab of its own)
+  const panelTargets = new Set() // no panel counted twice, however its address is learned
+  const panelUrls = new Map()    // an address event can precede the attachment of its frame
+  // For the next panels: auto false, a touch that never comes; uv false, a touch refused.
   const presence = { auto: true, uv: true }
+  const isPanel = url => url.startsWith(`chrome-extension://${extId}/`) && url.includes('/panneau.html')
 
   /* An extension page receives the vault's passkey. The server checks that the
      counter moves forward: the copy starts where the server stands. */
@@ -142,15 +147,42 @@ export async function startHarness ({ browser = process.env.E2E_BROWSER || '/usr
     const { authenticatorId } = await send('WebAuthn.addVirtualAuthenticator', { options: { ...VIRTUAL, hasPrf: false, automaticPresenceSimulation: presence.auto, isUserVerified: presence.uv } }, sessionId)
     const counter = cdb.prepare('SELECT compteur FROM passkeys WHERE id = ?').get(b64u(credential.credentialId))?.compteur || 0
     await send('WebAuthn.addCredential', { authenticatorId, credential: { ...credential, signCount: counter } }, sessionId)
+    if (url) {
+      touches.push(url.split('/').pop())
+      trace('key given to an extension page', { sessionId, page: touches.at(-1), touches: touches.length })
+    }
+  }
+
+  /* A quick fill closes its frame before polling Target.getTargetInfo can learn
+     its address. targetInfoChanged carries that address before the panel runs;
+     registering it here also keeps short-lived panels in `panels` and `touches`. */
+  const registerFramePanel = (targetId, url) => {
+    const sessionId = sessions.get(targetId)
+    if (!sessionId || panelTargets.has(targetId) || !isPanel(url)) return
+    panelTargets.add(targetId)
     touches.push(url.split('/').pop())
+    panels.push({ targetId, sessionId, tab: false })
+    trace('panel registered', { targetId, sessionId, touches: touches.length, panels: panels.length })
   }
   on('Target.attachedToTarget', async ({ sessionId, targetInfo, waitingForDebugger }) => {
     sessions.set(targetInfo.targetId, sessionId)
+    const mine = targetInfo.url.startsWith(`chrome-extension://${extId}/`)
     try {
-      if (targetInfo.type === 'page' && targetInfo.url.startsWith(`chrome-extension://${extId}/`) && credential) await giveKey(sessionId, targetInfo.url)
-      if (targetInfo.url.startsWith(`chrome-extension://${extId}/fenetre.html`)) windows.push({ targetId: targetInfo.targetId, sessionId })
-    } catch (e) { console.log('  !!  passkey de la fenêtre :', e.message) }
+      // A web page: its frames attach too, the extension's panel among them.
+      if (targetInfo.type === 'page' && !mine) await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, sessionId)
+      if (targetInfo.type === 'page' && mine && credential) await giveKey(sessionId, targetInfo.url)
+      if (targetInfo.type === 'page' && mine && isPanel(targetInfo.url)) panels.push({ targetId: targetInfo.targetId, sessionId, tab: true })
+      if (targetInfo.type === 'iframe' && credential) {
+        await giveKey(sessionId, '')
+        registerFramePanel(targetInfo.targetId, targetInfo.url || panelUrls.get(targetInfo.targetId) || '')
+      }
+    } catch (e) { console.log('  !!  passkey du panneau :', e.message) }
     if (waitingForDebugger) send('Runtime.runIfWaitingForDebugger', {}, sessionId).catch(() => {})
+  })
+  on('Target.targetInfoChanged', ({ targetInfo }) => {
+    if (targetInfo.type !== 'iframe' || !isPanel(targetInfo.url)) return
+    panelUrls.set(targetInfo.targetId, targetInfo.url)
+    registerFramePanel(targetInfo.targetId, targetInfo.url)
   })
   await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true })
 
@@ -210,12 +242,27 @@ export async function startHarness ({ browser = process.env.E2E_BROWSER || '/usr
     method, headers: { ...(tok ? { authorization: `Bearer ${tok}` } : {}), 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined
   }).then(async r => ({ statut: r.status, j: await r.json().catch(() => ({})) }))
 
-  /** The window that opens after `count` others, once its page is ready to be read. */
-  async function nextWindow (count, what) {
-    await waitFor(async () => windows.length > count, what, 15000)
-    const w = windows.at(-1)
-    await waitFor(() => js(w.sessionId, '!!document.getElementById("quoi")?.textContent'), `${what}, remplie`)
+  /** The panel that opens after `count` others, once it is ready to be read. */
+  async function nextPanel (count, what) {
+    await waitFor(async () => panels.length > count, what, 15000)
+    const w = panels.at(-1)
+    await waitFor(() => js(w.sessionId, '!!document.getElementById("quoi")?.textContent'), `${what}, rempli`)
     return w
+  }
+
+  /** The extension's popup, opened by its button over this tab, as a person clicks it. */
+  async function openPopup (tab) {
+    await send('Page.bringToFront', {}, tab)
+    const sw = (await send('Target.getTargets')).targetInfos.find(t => t.type === 'service_worker' && t.url.startsWith(`chrome-extension://${extId}/`))
+    // A fresh session each time: the service worker sleeps and wakes, its old session goes with it.
+    const worker = (await send('Target.attachToTarget', { targetId: sw.targetId, flatten: true })).sessionId
+    const known = new Set((await send('Target.getTargets')).targetInfos.filter(t => t.url.includes('/popup.html')).map(t => t.targetId))
+    await js(worker, 'chrome.action.openPopup().then(() => true)')
+    let popup = null
+    await waitFor(async () => { popup = (await send('Target.getTargets')).targetInfos.find(t => t.url.includes('/popup.html') && !known.has(t.targetId)); return popup && sessions.has(popup.targetId) }, 'le popup')
+    const s = sessions.get(popup.targetId)
+    await send('Runtime.enable', {}, s)
+    return { targetId: popup.targetId, sessionId: s }
   }
 
   function close () {
@@ -226,7 +273,7 @@ export async function startHarness ({ browser = process.env.E2E_BROWSER || '/usr
   return {
     tmp, ORIGIN, PORT, extId, cdb, totp, comptes, readSetting,
     send, on, js, waitFor, shadowRoot, shadowText, shadowCount, shadowClick,
-    openTab, targetOf, openVault, pair, door, nextWindow, close,
-    sessions, touches, windows, presence
+    openTab, targetOf, openVault, pair, door, nextPanel, openPopup, close,
+    sessions, touches, panels, presence
   }
 }
