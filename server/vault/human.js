@@ -176,14 +176,17 @@ export async function authenticationOptions (usage) {
 }
 
 /** Verifies a passkey touch. Returns the recognized passkey. `origins`: where the
-    touch may come from (the app's, or one paired extension's). */
-export async function verifyTouch (reponse, usage, origins = ORIGINES) {
+    touch may come from (the app's, or one paired extension's). `topOrigins`: for a
+    touch made in a frame of another page (the extension's panel inside a site),
+    the pages it may have been made on. */
+export async function verifyTouch (reponse, usage, origins = ORIGINES, topOrigins) {
   const p = passkey(reponse?.id)
   if (!p) throw new Error('passkey inconnue de ce coffre')
   const v = await verifyAuthenticationResponse({
     response: reponse,
     expectedChallenge: challengeChecker(usage),
     expectedOrigin: origins,
+    ...(topOrigins ? { expectedTopOrigin: topOrigins } : {}),
     expectedRPID: RP_ID,
     requireUserVerification: true,
     credential: { id: p.id, publicKey: new Uint8Array(p.cle_pub), counter: p.compteur, transports: JSON.parse(p.transports) }
