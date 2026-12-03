@@ -57,6 +57,7 @@ try {
   ok(getTask(appointment.id).day === old, 'a calendar appointment never moves')
   ok(getTask(opt.id).day === null, 'an optional line goes back to "À définir"')
   ok(/lignes? restée/.test(plan.summary), 'the report says what was caught up')
+  ok(db.prepare("SELECT count(*) AS n FROM journal WHERE kind = 'revue'").get().n === 1, 'one review, one journal line')
 
   console.log('\n5. undo')
   const id = db.prepare("SELECT id FROM journal WHERE kind = 'revue' ORDER BY id DESC LIMIT 1").get().id
