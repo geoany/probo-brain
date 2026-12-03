@@ -34,7 +34,7 @@ import { fileURLToPath } from 'node:url'
 import { GO_URL, enTetesGo } from '../agent/llm.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const JOURNAL = process.env.KB_ROUTEUR_JOURNAL || resolve(here, '../../data/kb/routeur-journal.jsonl')
+export const JOURNAL = process.env.KB_ROUTEUR_JOURNAL || resolve(here, '../../data/kb/routeur-journal.jsonl')
 try { mkdirSync(dirname(JOURNAL), { recursive: true }) } catch {}
 
 const BASE = process.env.KB_ROUTEUR_URL || GO_URL

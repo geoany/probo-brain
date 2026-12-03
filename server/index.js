@@ -17,6 +17,7 @@ import { enfiler, etatChat } from './agent/jobs.js'
 import { avecGeste, annuler as annulerGeste, refaire as refaireGeste, apercu as apercuHistorique } from './history.js'
 import { runReview, planReview, lastReviewDay, listReviews, undoReview, dayToReview } from './agent/review.js'
 import { nuitComplete } from './agent/night-actions.js'
+import { activite } from './activity.js'
 import { RACCOURCIS } from './agent/tools.js'
 import {
   appliquerHoraire, creneauxDuJour, trierJournee, chevauchements, trous,
@@ -238,6 +239,12 @@ api.post('/tasks/:id/move', wrap((req, res) => {
 
 api.get('/journal', wrap((req, res) => {
   res.json(db.prepare('SELECT * FROM journal ORDER BY id DESC LIMIT 100').all())
+}))
+
+/* What the agents did, page by page (activity.js); the vault's part is
+   GET /api/coffre/journal, behind the vault's session. */
+api.get('/activite', wrap((req, res) => {
+  res.json(activite({ avant: Number(req.query.avant) || undefined, source: String(req.query.source || '') }))
 }))
 
 /* ------------------------- Google calendar ------------------------ */

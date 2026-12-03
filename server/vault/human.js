@@ -506,6 +506,18 @@ s.put('/sequestre', w((req, res) => {
   res.json({ ok: true })
 }))
 
+/* The vault's journal, for the Journal in the settings: who used what, never a
+   value. Paged like server/activity.js: 40 rows and those tied with the last,
+   `suite` is where the next page starts. */
+s.get('/journal', w((req, res) => {
+  const avant = Number(req.query.avant) || Date.now() + 1
+  const rows = cdb.prepare('SELECT * FROM journal WHERE ts < ? ORDER BY ts DESC, id DESC LIMIT 90').all(avant)
+  if (rows.length <= 40) return res.json({ items: rows, suite: null })
+  const last = rows[39].ts
+  const items = rows.filter((r, i) => i < 40 || r.ts === last)
+  res.json({ items, suite: items.length < rows.length ? last : null })
+}))
+
 /* The icon of an account's site, fetched by the server and kept on disk (icones.js). */
 s.get('/icone/:hote', w(async (req, res) => envoyerIcone(res, await icone(req.params.hote))))
 
