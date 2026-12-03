@@ -1,13 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Probo Brain",
+  "name": "Probo Brain Password",
   "version": "1.1.0",
   "description": "Le coffre de Probo Brain dans le navigateur : remplir une connexion après une touche de passkey, générer un mot de passe, enregistrer un compte.",
   "icons": {
     "128": "icon.png"
   },
   "action": {
-    "default_title": "Probo Brain",
+    "default_title": "Probo Brain Password",
     "default_icon": {
       "128": "icon.png"
     }
@@ -35,5 +35,6 @@
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "short_name": "PBP"
 }
