@@ -201,6 +201,21 @@ There are three authors, and the distinction matters:
 
 This journal feeds the `why_moved` tool, which answers "why is this task here" by telling the story of its last five moves.
 
+## What the agents did: the Journal (`server/activity.js`, `web/src/Journal.jsx`)
+
+A section of the settings lists, newest first and one card per day, what the agents did. Nothing is copied into a new table: each source is read where it already lives.
+
+| Source | Read from | One entry |
+|---|---|---|
+| Agenda | `messages` of the `chat` and `mcp` threads | one answer of the assistant: what was asked, the steps (tools) it ran, what it said, how long it took. The `mcp` thread is the outside agents speaking through `agenda_message` |
+| Knowledge | `data/kb/routeur-journal.jsonl` | a reading plan an agent asked `kb_route` for |
+| Night | `journal`, kind `revue` | a night's tidying |
+| Vault | the vault's `journal` | who used which account, toward which site, never a value |
+
+The vault's part is served by the vault (`GET /api/coffre/journal`), behind its own session: the vault's cookie only travels to `/api/coffre`, and the journal names the accounts and the sites. The rest is `GET /api/activite`. Both are paged by date, and the screen merges them with the same rule as the server merges its own sources (`fusion`): a full page may have more behind it, so a merged page only keeps what is newer than the most recent frontier of a full page; the next page starts there. Ties at a frontier are kept whole. Nothing is ever cut to look tidy: the next page loads as the end of the list nears the screen.
+
+Until 3 December 2026 every night review was written twice to `journal` (`applyReview`, then `runReview`); the reader skips the first of such pairs.
+
 ## Time slots (`server/schedule.js`)
 
 A task can occupy a time slot through `tasks.start_at` in local `HH:MM` format and `tasks.duration_min`. **A time slot remains an ordinary task**, in the same table and group, with the same states, trash and checkbox. There is no second "event" data model alongside it. A meeting that could not be checked, postponed or placed in a group would be a foreign object in an application built around those actions.
@@ -467,7 +482,7 @@ The vault holds the user's accounts: **a name, a URL, a login and a password, no
 
 **What protects what.** Opening requires a passkey with user verification. Once open, the vault **stays open** until "Fermer", a reload or a service restart: the key lives in page memory only, and the server session (in memory) has no idle limit. Adding or removing a passkey or recovery key additionally requires a TOTP code from the authenticator app. Five wrong codes within 15 minutes close the door for 15 minutes.
 
-**The screens.** The vault screen is the list of accounts and the lock screens. What is not used every day (passkeys, this device, the recovery key, the Passky import) lives in the general settings screen, `Settings.jsx`, opened from the top bar. Both read one shared state, `web/src/vault-state.jsx` (key, open or closed, accounts), so the key survives a change of screen.
+**The screens.** The vault screen is the list of accounts and the lock screens. What is not used every day (passkeys, this device, the recovery key, the Passky import, the extension) lives in the vault's section of the settings, `Settings.jsx`, opened from the top bar. Both read one shared state, `web/src/vault-state.jsx` (key, open or closed, accounts), so the key survives a change of screen.
 
 **Site icons** come from the server, never from a third party that would learn the list of accounts: `GET /api/coffre/icone/:host` (`server/vault/icones.js`) reads the site's home page, picks the best `<link rel="icon">` or `apple-touch-icon` (else `/favicon.ico`), and keeps it in `data/icones/` for a month (a miss for a week). Every connection resolves the name itself and refuses private, loopback and link-local addresses at connect time, on every redirect, https only; pages are cut at 400 KB, icons refused over 200 KB, and an SVG is served with a `sandbox` CSP.
 
@@ -483,7 +498,7 @@ The vault holds the user's accounts: **a name, a URL, a login and a password, no
 | `coffre_http` | Both | Replaces `{{coffre:<account>.<field>}}` on the server, HTTPS only, only to the account's domain; a reference in the site name is rejected, redirects are not followed, and the response is masked in clear, URL-encoded and base64 forms |
 | `POST /coffre-agents/valeur` | A local CLI | Returns the value to a command on the server: client in `COFFRE_CLIENTS_LOCAUX` (claude), direct connection without `X-Forwarded-For`; always refused through a reverse proxy |
 
-One client means one `COFFRE_TOKEN_<NOM>` token in `~/.env`, reread on every call. The `journal` log records every use and never a value; it has no screen. Even the local CLI's `coffre run` command is masked there; a test caught a leak once.
+One client means one `COFFRE_TOKEN_<NOM>` token in `~/.env`, reread on every call. The `journal` log records every use and never a value; it is read in the Journal of the settings, with the vault open. Even the local CLI's `coffre run` command is masked there; a test caught a leak once.
 
 **The browser extension** (`extension/`, `server/vault/extension.js`, door `/coffre-ext/*` behind its own device token) fills logins, generates passwords and offers to save new accounts. It makes the passkey touch itself: Chrome lets an extension claim the RP ID of a site it has host permissions on, and the touch then carries `chrome-extension://<id>`. Pairing needs a touch and the TOTP code and sends a Telegram alert; the extension's origin is recorded and required on every later touch, and only the token's fingerprint is kept. Listing a site's accounts (names and logins) needs the token; filling a password needs a touch every time, for that account, on a page of its domain (the background reads the host from the tab, never from the page); saving a new account needs the token; changing a password needs a touch. The content script draws in a closed shadow root, loads nothing by URL (a page's Content-Security-Policy would refuse it) and never sees the token. What must outlive a page change (the touch, the offer to save, offered once no password field is left on screen) happens in the extension's own window, at the top left of the browser. The settings list the paired extensions and remove one at once.
 

@@ -69,9 +69,42 @@ word in the accent colour), then Today, Week and To decide with their counters,
 then Knowledge, Vault and Assistant. The active entry gets the 2 px marker on
 its left edge. The top bar: panel, previous / next, title, settings, theme, undo,
 redo, go to a day. Settings (`Settings.jsx`) is one screen for the whole
-app, one section per brick; it is reached from the top bar on every
+app (see Settings below); it is reached from the top bar on every
 layout, so the phone's bottom bar keeps its six entries. On a phone, the bottom bar has the same entries, and the marker sits
 on top of the active one.
+
+## Settings
+
+One screen for the whole app, laid out like the settings of a desktop
+application: a column of sections on the left (a search on top, then one
+`.sitem` per section, with the blue marker on the open one), the section's page
+on the right. On a phone the column is a screen of its own, each entry with a
+chevron, and a section opens over it with "‹ Réglages" to go back.
+
+A page holds nothing but **groups of rows** (`web/src/settings-ui.jsx`, CSS
+`.rg-*` in `styles.css`):
+
+- `<Groupe titre note>`: a small label (Exo, capitals, `--dimmer`) over a card
+  (`.rg-carte`, the card ground, one `--line2` border, rules between rows), and
+  an optional note in `--dim` under it.
+- `<Ligne titre desc devant pile onClick>`: what it is on the left, a title in
+  Mulish and one or two lines of description in `--dim`; its control on the
+  right (a `.btn sm`, a `.seg`, a plain value in Exo). `devant` sits before the
+  text (an icon, an initial, a time). `pile` puts the control under the text,
+  full width, for a small form. `onClick` makes the whole row a button, with the
+  blue marker under the pointer.
+
+To add a setting: find its section, add a `<Ligne>` to the right `<Groupe>`,
+and add its words to the section's `mots` in `SECTIONS` so the search finds it.
+To add a section: one entry in `SECTIONS` (id, title, icon from `Icons.jsx`,
+words), one component built from these two blocks. Never a free layout, a
+second card style or a control on the left: the whole screen must read the same
+way, a title and its control on one line.
+
+The Journal is a section like the others: its rows are `<Ligne>` with the time
+in front and the author as a tag on the right (`danger` when something failed),
+one card per day, and a row unfolds in place to show the answer behind the blue
+marker, as in the chat.
 
 ## Vault
 
@@ -119,4 +152,5 @@ is vivid; files and sub-folders are lighter, same hue.
 - Scale, blocks, shell, outliner, chat: `web/src/styles.css`
 - Motion and brand: `web/src/fx.js`, `web/src/motion.css`, `web/src/Brand.jsx`
 - Pop-ups: `web/src/Pickers.jsx`
+- Settings: `web/src/Settings.jsx`, its blocks `web/src/settings-ui.jsx`, the Journal `web/src/Journal.jsx`
 - Knowledge: `web/src/Kb.jsx`, `web/src/kb.css`

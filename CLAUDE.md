@@ -1,6 +1,6 @@
 # Probo Brain: notes for coding agents
 
-Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing the server or the agent, and [DESIGN.md](DESIGN.md) before changing anything on screen. A private `CLAUDE.local.md`, ignored by git, may describe one particular installation.
+Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing the server or the agent, and [DESIGN.md](DESIGN.md) before changing anything on screen. A new setting is a row in the settings screen, built from its two blocks: DESIGN.md, "Settings". A private `CLAUDE.local.md`, ignored by git, may describe one particular installation.
 
 ## Conventions
 
