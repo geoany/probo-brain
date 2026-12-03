@@ -1,10 +1,14 @@
-# Probo Brain, the browser extension
+# Probo Brain Password, the browser extension
 
 The vault of Probo Brain inside a Chromium browser (Brave, Chrome, Edge):
 
-- **Fill a login.** On a login page, a small elephant sits in the fields, to the left of the site's own icons. Focusing one opens the accounts the vault holds for this site. Choosing one opens the extension's window: one touch (Windows Hello, Touch ID, a security key), and the login and password are filled in. Every fill asks for a touch.
-- **Generate a password.** On a "new password" field, the menu offers a generated password and fills both fields.
-- **Save an account.** After a form with a password is sent and the login is over (no password field left on screen), if the vault does not know this login on this site (or if its password changed), the extension's window offers to save it. Saving a new account needs no touch; changing an existing password needs one.
+- **Fill a login.** On a login page, a small elephant sits in the fields, to the left of the site's own icons. Clicking a field (or a field the page focused itself) opens the accounts the vault holds for this site. Choosing one opens the extension's window: one touch (Windows Hello, Touch ID, a security key), and the login and password are filled in, the cursor left in the password so that Enter sends the form. Every password asks for a touch.
+- **A login in two steps** (Microsoft, Google, Proton, X: the login alone, then the password on the next screen): on the first screen, choosing an account fills the login at once, without a touch, since the menu shows it already. On the second, the same account comes first and the password asks for its touch.
+- **Generate a password.** On a "new password" field, the menu offers a generated password and fills both fields. It is kept at once: whatever the site does next, it is offered to the vault once the sign-up is over.
+- **Save an account.** Once a login is over (no password field left on screen), if the vault does not know this login on this site (or if its password changed), the extension's window offers to save it, under the site's name, which can be corrected there. Saving a new account needs no touch; changing an existing password needs one. "Pas maintenant" (or Escape) is remembered until the browser closes.
+- **Equivalent domains.** A Microsoft account serves on login.live.com, a Proton one on account.proton.me (`server/vault/domaines.js`, from Bitwarden's list). Only at the extension's door: the agents' door stays bound to the domain of the account's URL.
+
+Fields inside open shadow roots are found (Reddit's web components), fields kept off the page or covered by a dialog get no elephant, and every value is typed like a person would: into the field, the value, out of the field (some forms only take a value when the field is left).
 
 **The extension's window** opens at the top left of the browser window, just under its toolbar. Everything that must outlive a page change happens there, never in the page: the passkey touch, the offer to save, its confirmation.
 
@@ -26,4 +30,13 @@ The vault must have been opened once in the app since the server copy of the vau
 - Everything drawn in a page lives in a closed shadow root, so the page cannot read the list of accounts. Nothing there is loaded by URL (icons are SVG built node by node, favicons are painted into a canvas), so a page's Content-Security-Policy cannot break it.
 - The journal records every fill, save and change, never a value.
 
-Server side: `server/vault/extension.js`. End-to-end test: `node scripts/e2e-extension.mjs` (headless Chromium loading this folder, virtual passkeys).
+Server side: `server/vault/extension.js`.
+
+## Tests
+
+- `node scripts/e2e-extension.mjs`: headless Chromium loading this folder, virtual passkeys, a throwaway vault and local test pages for every way of filling and saving. `E2E_BROWSER=<path>` runs it in Brave; `E2E_CAPTURES=<dir>` saves every state of the window and the menu.
+- `node scripts/real-sites-extension.mjs`: real login pages of real sites, a fake account per site, nothing ever sent. Sites change: run it after a change to `content.js`. One installation's own sites go in `data/real-sites.json`.
+
+Both share `scripts/lib/extension-harness.mjs`.
+
+An unpacked extension takes its id from the path of its folder: update it by replacing the folder's content, never by loading it from another folder, or it has to be paired again.
