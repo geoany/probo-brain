@@ -68,18 +68,20 @@ The sidebar carries the elephant and the name ("Probo **Brain**", the second
 word in the accent colour), then Today, Week and To decide with their counters,
 then Knowledge, Vault and Assistant. The active entry gets the 2 px marker on
 its left edge. The top bar: panel, previous / next, title, settings, theme, undo,
-redo, go to a day. Settings (`Settings.jsx`) is one screen for the whole
-app (see Settings below); it is reached from the top bar on every
+redo, go to a day. Settings (`Settings.jsx`) is one window for the whole
+app (see Settings below); it opens from the top bar on every
 layout, so the phone's bottom bar keeps its six entries. On a phone, the bottom bar has the same entries, and the marker sits
 on top of the active one.
 
 ## Settings
 
-One screen for the whole app, laid out like the settings of a desktop
-application: a column of sections on the left (a search on top, then one
-`.sitem` per section, with the blue marker on the open one), the section's page
-on the right. On a phone the column is a screen of its own, each entry with a
-chevron, and a section opens over it with "‹ Réglages" to go back.
+A window over the app, like the settings of a desktop application, opened
+from the top bar on every layout: a column of sections on the left (a search on
+top, then one `.sitem` per section, with the blue marker on the open one), the
+section's page on the right, its title and a cross at the top. Escape, a click
+on the veil or the cross closes it; going to another view closes it too. On a
+phone the window takes the whole screen: the column first, each entry with a
+chevron, and a section opens over it with an arrow to go back.
 
 A page holds nothing but **groups of rows** (`web/src/settings-ui.jsx`, CSS
 `.rg-*` in `styles.css`):
@@ -100,11 +102,6 @@ To add a section: one entry in `SECTIONS` (id, title, icon from `Icons.jsx`,
 words), one component built from these two blocks. Never a free layout, a
 second card style or a control on the left: the whole screen must read the same
 way, a title and its control on one line.
-
-The Journal is a section like the others: its rows are `<Ligne>` with the time
-in front and the author as a tag on the right (`danger` when something failed),
-one card per day, and a row unfolds in place to show the answer behind the blue
-marker, as in the chat.
 
 ## Vault
 
@@ -134,7 +131,8 @@ final before the animation starts: motion never delays a gesture.
 | Check a line | the square box fills, the tick draws itself, a square wave leaves it, the text is struck, one progress segment lights up |
 | A line arrives from elsewhere | it unrolls from the left with a blue glow and a marker that fades (a task, a new account in the vault, a device asking to join, an account the extension's window offers to save) |
 | A line goes to To decide | it is framed in blue, folds, and a blue rectangle flies to the To decide entry, which pulses |
-| Change day or view | the old page leaves to the left, swept; the new lines come in from the right one after the other; the marker under the title slides. The vault and the settings enter the same way |
+| Change day or view | the old page leaves to the left, swept; the new lines come in from the right one after the other; the marker under the title slides. The vault enters the same way; in the settings window, a section's blocks do |
+| Open the settings | the veil darkens, the window rises a few pixels into place |
 | Open sub-lines | they slide down into place in one go, the marker running along their edge |
 | The day is won | every segment stands up in turn, a blue line sweeps the top edge, two cannons of rectangles fire from the corners |
 | An optional line done | a few rectangles burst from its box, its dashed segment fills, "+1 bonus" rises and fades |
@@ -152,5 +150,5 @@ is vivid; files and sub-folders are lighter, same hue.
 - Scale, blocks, shell, outliner, chat: `web/src/styles.css`
 - Motion and brand: `web/src/fx.js`, `web/src/motion.css`, `web/src/Brand.jsx`
 - Pop-ups: `web/src/Pickers.jsx`
-- Settings: `web/src/Settings.jsx`, its blocks `web/src/settings-ui.jsx`, the Journal `web/src/Journal.jsx`
+- Settings: `web/src/Settings.jsx`, its blocks `web/src/settings-ui.jsx`
 - Knowledge: `web/src/Kb.jsx`, `web/src/kb.css`
