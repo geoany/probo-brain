@@ -7,8 +7,8 @@
  */
 import { config, api, cleanHost, motDePasse } from './commun.js'
 
+// The toolbar button opens the popup (popup.html, the manifest's default_popup).
 chrome.runtime.onInstalled.addListener(({ reason }) => { if (reason === 'install') chrome.runtime.openOptionsPage() })
-chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage())
 
 const icons = new Map()
 const FRESH_MS = 3 * 60 * 1000      // a login sent more than three minutes ago is not offered anymore
@@ -43,7 +43,7 @@ const hostOfTab = tab => { try { return cleanHost(new URL(tab.url).hostname) } c
 async function handle (m, sender) {
   const tab = sender.tab
   const host = tab ? hostOfTab(tab) : ''
-  if (!tab && !['etat', 'icone', 'generer', 'refus'].includes(m.t)) throw new Error('message sans onglet')
+  if (!tab && !['etat', 'icone', 'generer', 'refus', 'copier'].includes(m.t)) throw new Error('message sans onglet')
   switch (m.t) {
     case 'etat': {
       const c = await config()
@@ -71,8 +71,7 @@ async function handle (m, sender) {
     case 'generer':
       return { mdp: motDePasse() }
     case 'remplir':
-      await openWindow(tab, { action: 'remplir', compte: m.compte, hote: host, titre: m.titre, identifiant: m.identifiant })
-      return {}
+      return { id: await request(tab, { action: 'remplir', compte: m.compte, hote: host, titre: m.titre, identifiant: m.identifiant, depuis: m.depuis || '' }) }
     case 'retenir': {
       if (!m.mdp) return {}
       const before = await kept('att', tab, host, GENERATED_MS)
@@ -95,7 +94,12 @@ async function handle (m, sender) {
       await chrome.storage.session.set({ [refusal(cleanHost(m.hote), m.identifiant)]: Date.now() })
       return {}
     case 'proposer':
-      return { ouvert: await offer(tab) }
+      return { id: await offer(tab) }
+    case 'copier':
+      // A password the panel got after a touch: only the extension's own pages copy.
+      if (!sender.url?.startsWith(chrome.runtime.getURL(''))) throw new Error('copie refusée')
+      await copy(String(m.texte || ''))
+      return {}
     default:
       throw new Error(`message inconnu : ${m.t}`)
   }
@@ -103,43 +107,52 @@ async function handle (m, sender) {
 
 /**
  * The login kept for this tab, once its page says the login is over: if the vault
- * does not know it (or knows another password), the window offers to save it.
- * Taken out of storage before asking, so two pages of the tab never offer it twice.
+ * does not know it (or knows another password), the panel offers to save it.
+ * The offer then waits (offre:<tab>) until the panel answers it: a page that
+ * changes before that shows it again on the next one, while it is fresh.
  */
 const offering = new Set()
 async function offer (tab) {
-  if (offering.has(tab.id)) return false
+  if (offering.has(tab.id)) return null
   offering.add(tab.id)
   try {
+    const waiting = `offre:${tab.id}`
+    const o = (await chrome.storage.session.get(waiting))[waiting]
+    if (o && Date.now() - o.le < (o.demande.genere ? GENERATED_MS : FRESH_MS)) return request(tab, o.demande)
     const key = `att:${tab.id}`
     const att = (await chrome.storage.session.get(key))[key]
-    if (!att) return false
+    if (!att) return null
     await chrome.storage.session.remove(key)
-    if (Date.now() - att.le > (att.genere ? GENERATED_MS : FRESH_MS)) return false
+    if (Date.now() - att.le > (att.genere ? GENERATED_MS : FRESH_MS)) return null
     const refused = refusal(att.hote, att.identifiant)
-    if ((await chrome.storage.session.get(refused))[refused]) return false
+    if ((await chrome.storage.session.get(refused))[refused]) return null
     const v = await api('/verifier', { method: 'POST', body: { hote: att.hote, identifiant: att.identifiant, mdp: att.mdp } })
-    if (v.etat !== 'nouveau' && v.etat !== 'different') return false
+    if (v.etat !== 'nouveau' && v.etat !== 'different') return null
     const titre = v.etat === 'nouveau' ? (att.nom || nameOf(att.hote)) : v.titre
-    await openWindow(tab, { action: 'proposer', etat: v.etat, compte: v.compte, titre, hote: att.hote, identifiant: att.identifiant, mdp: att.mdp })
-    return true
+    const demande = { action: 'proposer', etat: v.etat, compte: v.compte, titre, hote: att.hote, identifiant: att.identifiant, mdp: att.mdp, genere: att.genere, offre: waiting }
+    await chrome.storage.session.set({ [waiting]: { demande, le: Date.now() } })
+    return request(tab, demande)
   } finally { offering.delete(tab.id) }
 }
 
 /**
- * The extension's window, top left of the browser window, just under its
- * toolbar. Whatever must outlive a page change happens there: a passkey touch,
- * an offer to save. It sizes itself to what it shows and does the rest itself.
+ * What the panel is to do, left for it in session storage (the page that shows
+ * the panel never sees it). Returns its id, the panel's address.
  */
-async function openWindow (tab, demande) {
+async function request (tab, demande) {
   const id = crypto.randomUUID()
   await chrome.storage.session.set({ [`req:${id}`]: { ...demande, tab: tab.id } })
-  let place = {}
-  try {
-    const w = await chrome.windows.get(tab.windowId)
-    place = { left: w.left + 12, top: w.top + 84 }
-  } catch {}
-  await chrome.windows.create({ url: chrome.runtime.getURL(`fenetre.html#${id}`), type: 'popup', width: 380, height: 250, focused: true, ...place })
+  return id
+}
+
+/* A copy to the clipboard without a focused page: an offscreen document does it
+   (a service worker has no clipboard). */
+async function copy (text) {
+  const url = chrome.runtime.getURL('presse-papiers.html')
+  const open = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [url] })
+  if (!open.length) await chrome.offscreen.createDocument({ url, reasons: ['CLIPBOARD'], justification: 'Copier un mot de passe demandé dans le popup.' })
+  const r = await chrome.runtime.sendMessage({ t: 'presse-papiers', texte: text })
+  if (!r?.ok) throw new Error('copie impossible')
 }
 
 async function iconOf (host) {

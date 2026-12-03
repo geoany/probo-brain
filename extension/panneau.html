@@ -5,14 +5,21 @@
 <title>Probo Brain Password</title>
 <link rel="stylesheet" href="style.css">
 <style>
-.page{padding:16px 18px 18px;gap:12px;max-width:none}
-.tete img{width:24px;height:24px}
-.tete .nom{font-size:18px}
+html,body{background:var(--panel)}
+.page{padding:12px 16px 16px;gap:12px;max-width:none}
+/* Opened in a tab (a site that forbids the panel the passkey): the same panel, framed in the middle of the page. */
+html.onglet,html.onglet body{background:var(--bg)}
+html.onglet .page{max-width:400px;margin:72px auto 0;border:1px solid var(--line2);background:var(--panel);box-shadow:0 18px 48px rgba(0,0,0,.45)}
+.tete{gap:8px}
+.tete img{width:22px;height:22px}
+.tete .nom{font-size:17px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fermer{width:28px;height:28px;margin-right:-6px;border:0;background:transparent;color:var(--dim);cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:2px;flex:none}
+.fermer:hover{color:var(--txt);background:var(--card)}
+.fermer:focus-visible{outline:2px solid var(--acc-line)}
 .compte{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line2);background:var(--card);border-radius:2px;box-shadow:inset 2px 0 0 var(--acc)}
 .fav{width:30px;height:30px;border-radius:2px;background:#f3f5f9;display:flex;align-items:center;justify-content:center;flex:none;color:#5b6170;font:600 13px var(--fu)}
 .fav img{width:18px;height:18px}
-.tx{display:flex;flex-direction:column;min-width:0}
-.tx{flex:1}
+.tx{display:flex;flex-direction:column;min-width:0;flex:1}
 .tx b{font:500 15px/1.2 var(--ft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* The name of an account offered to the vault: a title that can be corrected in place. */
 .tx input{height:auto;width:100%;padding:0 0 3px;margin-bottom:3px;border:0;border-bottom:1px dashed var(--line2);border-radius:0;background:transparent;
@@ -32,8 +39,11 @@
 </style>
 </head>
 <body>
-<div class="page">
-  <div class="tete"><img src="icon-48.png" alt=""><span class="nom">Probo <b>Brain</b> <i>Password</i></span></div>
+<div class="page" id="page">
+  <div class="tete">
+    <img src="logo.svg" alt=""><span class="nom">Probo <b>Brain</b> <i>Password</i></span>
+    <button class="fermer" id="fermer" type="button" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
   <p id="quoi"></p>
   <div class="compte" id="compte"><span class="fav" id="fav"></span><span class="tx"><b id="titre"></b><input id="nom" maxlength="100" spellcheck="false" aria-label="Nom du compte" hidden><small id="ident"></small></span></div>
   <div class="etat" id="etat" hidden><span class="pense" aria-hidden="true"><i></i><i></i><i></i></span><span>Touche ta passkey (Windows Hello : code, visage ou empreinte)</span></div>
@@ -48,6 +58,6 @@
     <button class="btn prim" id="reessayer">Réessayer</button>
   </div>
 </div>
-<script type="module" src="fenetre.js"></script>
+<script type="module" src="panneau.js"></script>
 </body>
 </html>

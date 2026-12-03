@@ -1,11 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
-  <!-- Probo Brain Password: the elephant of Probo Brain, one mark for the app, the
-       extension and the fields of the sites. Drawn for 48 px and up; logo-petit.svg below. -->
-  <rect width="128" height="128" rx="6" fill="#16161b"/>
-  <g transform="translate(8 6) scale(1.75)" stroke="#68a4f0" stroke-linecap="round" stroke-linejoin="round">
-    <path stroke-width="3.6" d="M11 36 C8 36 6.5 38.5 7.5 41"/>
-    <path stroke-width="4.2" d="M59.5 43.5 C60.5 47.5 58 50 55.5 48.5 C52 46 54 37 52 30 C50 21 43.5 15 34 15 C23.5 15 16.5 22 14.5 32 C10.5 38 10 47 16 51 C19 53 24 53 30 53 H32 V47 C35 48 38 48 40 47 V53 H47 V39 C48.5 38 50 37 51.5 36"/>
-    <path stroke-width="3.6" opacity=".7" d="M37 21 C30 23 30 33 37.5 35"/>
-  </g>
-  <circle cx="87.6" cy="48" r="3.7" fill="#68a4f0"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="128" height="128">
+  <!-- Probo Brain Password: the elephant of Probo Brain, filled, in its blue. One mark for the toolbar, the extension pages and the fields of the sites. 48 px and up; logo-petit.svg below. --><defs><linearGradient id="gB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8cbcf7"/><stop offset="1" stop-color="#2f6fd0"/></linearGradient><mask id="mB" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/>
+  <path d="M37 21 C30 23 30 33 37.5 35" fill="none" stroke="#000" stroke-width="3.4" stroke-linecap="round"/><circle cx="45.2" cy="25" r="2.3" fill="#000"/></mask></defs>
+  <g transform="translate(32 32) scale(1.12) translate(-33.5 -34)"><g mask="url(#mB)"><path d="M52 30 C50 21 43.5 15 34 15 C23.5 15 16.5 22 14.5 32 C10.5 38 10 47 16 51 C19 53 24 53 30 53 H32 V47 C35 48 38 48 40 47 V53 H47 V39 C48.5 38 50 37 51.5 36 Z" fill="url(#gB)" stroke="url(#gB)" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M52.5 31 C54 37 52 46 55.5 48.5 C58 50 60.5 47.5 59.5 43.5" fill="none" stroke="url(#gB)" stroke-width="5.4" stroke-linecap="round"/>
+  <path d="M11 36 C8 36 6.5 38.5 7.5 41" fill="none" stroke="url(#gB)" stroke-width="3.6" stroke-linecap="round"/></g>
+  </g></svg>

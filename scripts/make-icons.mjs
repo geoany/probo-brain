@@ -15,9 +15,10 @@
  * Output in web/public/: icon-192.png, icon-512.png (any), icon-maskable-512.png,
  * icon-180.png (apple), favicon.ico (16, 32, 48).
  *
- * Then the browser extension's icons, the same elephant on a dark tile, from
- * extension/logo.svg (48 px and up) and extension/logo-petit.svg (32 px and
- * under: larger in its square, a thicker line): extension/icon-16.png,
+ * Then the browser extension's icons, the filled blue elephant on a transparent
+ * ground, from extension/logo.svg (48 px and up) and extension/logo-petit.svg
+ * (32 px and under: larger in its square, with its own ear and eye cut-outs):
+ * extension/icon-16.png,
  * icon-32.png, icon-48.png, icon-128.png.
  */
 import { spawn } from 'node:child_process'
