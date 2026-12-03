@@ -286,8 +286,8 @@ function revealOnce (el) {
   reponse(el)
 }
 
-/** The tool run-down: one line per action, with its state and its duration (also drawn by the Journal). */
-export function Steps ({ list, live }) {
+/** The tool run-down: one line per action, with its state and its duration. */
+function Steps ({ list, live }) {
   return (
     <div className={`steps${live ? ' live' : ''}`}>
       {list.map((s, i) => (

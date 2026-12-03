@@ -78,8 +78,6 @@ export const api = {
   reviews: () => req('GET', '/reviews'),
   undoReview: id => req('POST', `/review/${id}/undo`, {}),
   journal: () => req('GET', '/journal'),
-  // What the agents did (server/activity.js), older than `avant`; source = agenda | knowledge | nuit, empty for all.
-  activite: (avant, source = '') => req('GET', `/activite?${new URLSearchParams({ ...(avant ? { avant } : {}), ...(source ? { source } : {}) })}`),
 
   // The knowledge base, a separate brick: its routes never touch tasks.
   kbTree: () => req('GET', '/kb/tree'),
