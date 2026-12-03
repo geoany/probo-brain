@@ -94,7 +94,7 @@ export function applyReview (plan, { dryRun = false } = {}) {
   for (const o of plan.optionnelles || []) moveTask(o.id, null, { actor: 'auto', reason: 'optionnelle non faite' })
   for (const m of plan.reporte) moveTask(m.id, m.to, { auto: true, reason: 'revue' })
   // No journal line here: runReview writes the one line, with its thread. Both
-  // wrote one until 03/12, and every night showed up twice in list_reviews.
+  // wrote one until 3 December 2026, and every night showed up twice in list_reviews.
   return plan
 }
 
