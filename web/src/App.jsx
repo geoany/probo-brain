@@ -103,7 +103,7 @@ function vaultRequested () {
 export default function App () {
   const [token, setTok] = useState(() => bootToken())
   // The opening screen is today's day.
-  const [view, setViewRaw] = useState(() => vaultRequested() ? 'coffre' : 'day')   // week | day | inbox | chat | kb | coffre | reglages
+  const [view, setViewRaw] = useState(() => vaultRequested() ? 'coffre' : 'day')   // week | day | inbox | chat | kb | coffre
   const [state, setState] = useState(null)
   /**
    * THE day being viewed, the only source of truth for navigation. The displayed
@@ -117,11 +117,13 @@ export default function App () {
   const [chatDock, setChatDock] = useState(() => store.get('agenda.chatDock', 'right'))
   const [chatWindow, setChatWindow] = useState(() => store.get('agenda.chatFenetre', null))
   const [theme, setTheme] = useState(() => store.get('agenda.theme', 'dark'))
-  // The settings' section, kept from one visit to the next. `direct`: opened on
-  // a given section (from the vault), so a phone skips the column of sections.
-  const [reglages, setReglages] = useState(() => ({ section: store.get('agenda.reglages', 'apparence'), direct: false }))
-  const ouvrirReglages = section => { setReglages(r => ({ section: section || r.section, direct: !!section })); setView('reglages') }
-  const choisirReglage = section => { store.set('agenda.reglages', section); setReglages({ section, direct: true }) }
+  // The settings window, over whatever view is open, and its section kept from
+  // one opening to the next. `direct`: opened on a given section (from the
+  // vault), so a phone skips the column of sections.
+  const [reglages, setReglages] = useState(() => ({ open: false, section: store.get('agenda.reglages', 'apparence'), direct: false }))
+  const ouvrirReglages = section => setReglages(r => ({ open: true, section: section || r.section, direct: !!section }))
+  const fermerReglages = useCallback(() => setReglages(r => ({ ...r, open: false })), [])
+  const choisirReglage = section => { store.set('agenda.reglages', section); setReglages(r => ({ ...r, section })) }
   const [selection, setSelection] = useState(() => new Set())
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -153,6 +155,8 @@ export default function App () {
   const setView = useCallback(v => {
     if (PAGES.includes(viewRef.current)) fx.capturer(pageRef.current)
     setViewRaw(v)
+    // Going somewhere closes the settings window.
+    setReglages(r => r.open ? { ...r, open: false } : r)
   }, [])
   // A server refresh is under way: the lines it brings may unroll into place.
   const fromServer = useRef(false)
@@ -1103,7 +1107,7 @@ export default function App () {
           state={state} busy={busy}
           sideOpen={sideOpen} onToggleSide={() => setSideOpen(o => !o)}
           theme={theme} onToggleTheme={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
-          onReglages={() => ouvrirReglages()}
+          reglagesOpen={reglages.open} onReglages={() => reglages.open ? fermerReglages() : ouvrirReglages()}
           onPrev={() => setCursor(c => addDays(c, view === 'week' ? -7 : -1))}
           onNext={() => setCursor(c => addDays(c, view === 'week' ? 7 : 1))}
           onAller={ancre => setPicker({ type: 'aller', ancre })}
@@ -1171,8 +1175,8 @@ export default function App () {
         <CoffreProvider onToast={setToast}>
           <Coffre visible={view === 'coffre'} onToast={setToast} onReglages={() => ouvrirReglages('coffre')} />
           <Settings
-            visible={view === 'reglages'} section={reglages.section} direct={reglages.direct} onSection={choisirReglage}
-            onCoffre={() => setView('coffre')} theme={theme} onTheme={setTheme}
+            open={reglages.open} section={reglages.section} direct={reglages.direct} onSection={choisirReglage}
+            onClose={fermerReglages} onCoffre={() => setView('coffre')} theme={theme} onTheme={setTheme}
           />
         </CoffreProvider>
 
@@ -1386,11 +1390,11 @@ function Sidebar ({ view, setView, state, onToday, open, onAssistant, chatOpen }
 
 function TopBar ({
   view, cursor, semaine, state, onPrev, onNext, onAller, onUndo, onRedo, busy,
-  sideOpen, onToggleSide, theme, onToggleTheme, onReglages
+  sideOpen, onToggleSide, theme, onToggleTheme, onReglages, reglagesOpen
 }) {
   const label = view === 'week'
     ? `${dayNum(semaine)} ${MONTHS[parse(semaine).getMonth()]} · ${dayNum(addDays(semaine, 6))} ${MONTHS[parse(addDays(semaine, 6)).getMonth()]}`
-    : view === 'day' ? longDate(cursor || state.today) : view === 'inbox' ? 'À définir' : view === 'kb' ? 'Knowledge' : view === 'coffre' ? 'Coffre' : view === 'reglages' ? 'Réglages' : ''
+    : view === 'day' ? longDate(cursor || state.today) : view === 'inbox' ? 'À définir' : view === 'kb' ? 'Knowledge' : view === 'coffre' ? 'Coffre' : ''
   // The short form, for the phone: "dim. 11 oct.".
   const jc = parse(cursor || state.today)
   const shortText = view === 'week'
@@ -1416,7 +1420,7 @@ function TopBar ({
         ? <span className="tag warn" title={state.pannes.map(p => `${p.kind} : ${p.summary}`).join('\n')}>agent en panne</span>
         : null}
       <div className="sp" />
-      <button className={`btn ico${view === 'reglages' ? ' on' : ''}`} onClick={onReglages} title="Réglages"><IconReglages size={16} /></button>
+      <button className={`btn ico${reglagesOpen ? ' on' : ''}`} onClick={onReglages} title="Réglages"><IconReglages size={16} /></button>
       <button className="btn ico only-wide" onClick={onToggleTheme} title={theme === 'dark' ? 'Passer en clair' : 'Passer en sombre'}>
         {theme === 'dark' ? <IconSun size={16} /> : <IconMoon size={16} />}
       </button>

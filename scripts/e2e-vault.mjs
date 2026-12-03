@@ -367,15 +367,6 @@ try {
   await click('Ajouter', '.rg')
   await waitFor('document.querySelector(".rg")?.innerText.includes("Une moitié de la clé")', 'appareil enregistre', 12000)
   ok(cdb.prepare("SELECT COUNT(*) n FROM enveloppes WHERE type = 'appareil' AND ct != ''").get().n === 1, 'enveloppe appareil posée')
-
-  /* 10 bis. the Journal in the settings: the agents' uses of the vault, never a value */
-  await js(`(() => { [...document.querySelectorAll('.rg-nav .sitem')].find(b => b.textContent.includes('Journal')).click(); return true })()`)
-  await click('Coffre', '.jl-filtres')
-  await waitFor('document.querySelector(".rg-page")?.innerText.includes("Appel HTTP · echo-libre")', 'le journal du coffre')
-  const journal = await js('document.querySelector(".rg-page").innerText')
-  ok(/Appel HTTP · echo-libre/.test(journal) && /Passkey ajoutée/.test(journal), 'Journal : les appels des agents et les gestes du coffre, par jour')
-  ok(!journal.includes(FREE_PASSWORD), 'Journal : aucune valeur')
-  await capture('10-journal', 1280)
   await toVault()
   await click('Fermer')
   await waitFor('!!document.querySelector(".cofgros")', 'le verrou')

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { jouer } from './fx.js'
 import { Attente } from './Vault.jsx'
-import Journal from './Journal.jsx'
 import { Groupe, Ligne } from './settings-ui.jsx'
-import { IconCadenas, IconPlus, IconSearch, IconSun, IconJournal, IconLeft, IconRight } from './Icons.jsx'
+import { IconCadenas, IconPlus, IconSearch, IconSun, IconLeft, IconRight, IconClose } from './Icons.jsx'
 import {
   creerPasskey, toucher, envelopperPrf, appareilLocal, nouvelAppareil, envelopperAppareil, oublierAppareil, scellerElement
 } from './vault-crypto.js'
@@ -11,10 +10,12 @@ import { c, useCoffre, hostOf, when, deviceName, passkeyError } from './vault-st
 import './vault.css'
 
 /*
- * The settings of the app (DESIGN.md, "Settings"): a column of sections on the
- * left, with a search, and the chosen section's page on the right. A page is
- * made of groups of rows (settings-ui.jsx), nothing else. On a phone, the
- * column is a screen of its own and a section opens over it, with a way back.
+ * The settings of the app (DESIGN.md, "Settings"): a window over the app, like
+ * a desktop application's. A column of sections on the left, with a search, the
+ * chosen section's page on the right. A page is made of groups of rows
+ * (settings-ui.jsx), nothing else. Escape, a click beside or the cross closes it.
+ * On a phone the window takes the whole screen: the column first, then a
+ * section over it, with a way back.
  *
  * A new section: one entry in SECTIONS, one component below, built from
  * <Groupe> and <Ligne>. Its `mots` are what the search finds it by, besides its
@@ -22,13 +23,12 @@ import './vault.css'
  */
 export const SECTIONS = [
   { id: 'apparence', titre: 'Apparence', Icone: IconSun, mots: 'thème couleurs sombre clair graphite encre' },
-  { id: 'coffre', titre: 'Coffre', Icone: IconCadenas, mots: 'passkeys cet appareil clé de secours importer passky extension du navigateur brave mots de passe' },
-  { id: 'journal', titre: 'Journal', Icone: IconJournal, mots: 'agents assistant llm log activité usages du coffre nuit knowledge mcp historique' }
+  { id: 'coffre', titre: 'Coffre', Icone: IconCadenas, mots: 'passkeys cet appareil clé de secours importer passky extension du navigateur brave mots de passe' }
 ]
 
 const plat = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
-export default function Settings ({ visible, section, direct, onSection, onCoffre, theme, onTheme }) {
+export default function Settings ({ open, section, direct, onSection, onClose, onCoffre, theme, onTheme }) {
   const { reloadState } = useCoffre()
   const [q, setQ] = useState('')
   // On a phone: the column of sections (true), or one section's page.
@@ -37,35 +37,50 @@ export default function Settings ({ visible, section, direct, onSection, onCoffr
   const found = SECTIONS.filter(s => plat(`${s.titre} ${s.mots}`).includes(plat(q.trim())))
   const cur = SECTIONS.find(s => s.id === section) || SECTIONS[0]
 
-  useEffect(() => { if (visible) { reloadState(); setListe(!direct) } }, [visible, direct, reloadState])
+  // Each opening starts afresh: no search, and on a phone the column of
+  // sections, unless the window was opened on a given section.
+  useEffect(() => { if (open) { reloadState(); setListe(!direct); setQ('') } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   // Searching moves to the first section found, when the current one is not.
   useEffect(() => { if (found.length && !found.includes(cur)) onSection(found[0].id) }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Like any view: the page's blocks come in from the right, one after the other.
-  useEffect(() => { if (visible) { try { jouer(page.current, 1, '.rg-page > *') } catch {} } }, [visible, cur.id, liste])
+  // A section's blocks come in from the right, one after the other.
+  useEffect(() => { if (open) { try { jouer(page.current, 1, '.rg-page > *') } catch {} } }, [open, cur.id, liste])
+  // Escape closes, before the app's own shortcuts see it.
+  useEffect(() => {
+    if (!open) return
+    const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
+    window.addEventListener('keydown', esc, true)
+    return () => window.removeEventListener('keydown', esc, true)
+  }, [open, onClose])
 
-  if (!visible) return null
+  if (!open) return null
   const ouvrir = id => { onSection(id); setListe(false) }
+  const fermer = <button className="btn ico nu rg-fermer" onClick={onClose} title="Fermer (Échap)"><IconClose size={16} /></button>
   return (
-    <div className={`rg${liste ? ' liste' : ''}`}>
-      <nav className="rg-nav">
-        <div className="coffind rg-find">
-          <IconSearch size={15} />
-          <input className="champ" placeholder="Rechercher" value={q} onChange={e => setQ(e.target.value)} />
+    <div className="voile rg-voile" onPointerDown={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className={`rg${liste ? ' liste' : ''}`} role="dialog" aria-modal="true" aria-label="Réglages">
+        <nav className="rg-nav">
+          <div className="rg-tete rg-navtete"><h2 className="rg-titre">Réglages</h2>{fermer}</div>
+          <div className="coffind rg-find">
+            <IconSearch size={15} />
+            <input className="champ" placeholder="Rechercher" value={q} onChange={e => setQ(e.target.value)} />
+          </div>
+          {found.map(s => (
+            <button key={s.id} className={`sitem${s.id === cur.id ? ' on' : ''}`} onClick={() => ouvrir(s.id)}>
+              <span className="i"><s.Icone size={16} /></span><span className="lb">{s.titre}</span>
+              <span className="rg-chev"><IconRight size={14} /></span>
+            </button>
+          ))}
+          {!found.length ? <p className="cofdim rg-rien">Aucun réglage ne parle de « {q.trim()} ».</p> : null}
+        </nav>
+        <div className="rg-page" ref={page}>
+          <div className="rg-tete">
+            <button className="btn ico nu rg-retour" onClick={() => setListe(true)} title="Toutes les sections"><IconLeft size={16} /></button>
+            <h2 className="rg-titre">{cur.titre}</h2>
+            {fermer}
+          </div>
+          {cur.id === 'apparence' ? <SectionApparence theme={theme} onTheme={onTheme} /> : null}
+          {cur.id === 'coffre' ? <SectionCoffre onCoffre={onCoffre} /> : null}
         </div>
-        {found.map(s => (
-          <button key={s.id} className={`sitem${s.id === cur.id ? ' on' : ''}`} onClick={() => ouvrir(s.id)}>
-            <span className="i"><s.Icone size={16} /></span><span className="lb">{s.titre}</span>
-            <span className="rg-chev"><IconRight size={14} /></span>
-          </button>
-        ))}
-        {!found.length ? <p className="cofdim rg-rien">Aucun réglage ne parle de « {q.trim()} ».</p> : null}
-      </nav>
-      <div className="rg-page" ref={page}>
-        <button className="btn nu sm rg-retour" onClick={() => setListe(true)}><IconLeft size={14} />Réglages</button>
-        <h2 className="rg-titre">{cur.titre}</h2>
-        {cur.id === 'apparence' ? <SectionApparence theme={theme} onTheme={onTheme} /> : null}
-        {cur.id === 'coffre' ? <SectionCoffre onCoffre={onCoffre} /> : null}
-        {cur.id === 'journal' ? <Journal visible /> : null}
       </div>
     </div>
   )
