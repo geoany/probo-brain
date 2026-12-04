@@ -48,7 +48,8 @@ $('form').onsubmit = async ev => {
     await chrome.storage.local.set({ serveur: final, jeton: r.jeton, nom: r.nom, rpId: r.rpId })
     draw()
   } catch (e) {
-    $('err').textContent = passkeyError(e)
+    // Windows offering nothing ends the same way as a cancel: the likely cause is a PC without its own passkey.
+    $('err').textContent = e?.name === 'NotAllowedError' ? 'Aucune passkey touchée. Si Windows ne proposait rien, ce PC n\'a pas encore la sienne : voir plus haut.' : passkeyError(e)
     $('err').hidden = false
   } finally { $('go').disabled = false }
 }

@@ -19,6 +19,7 @@
   <form id="form" class="carte" hidden>
     <h1 style="margin:0;font:700 20px/1.1 var(--fh)">Connecter l'extension au coffre</h1>
     <p class="dim">Une fois : l'adresse de Probo Brain, le code de l'appli d'authentification, puis une touche de passkey (Windows Hello).</p>
+    <p class="dim">Windows peut afficher un autre nom que l'adresse de Probo Brain : c'est le nom que les passkeys du coffre gardent pour toujours, c'est normal. Il ne propose rien ? Ce PC n'a pas encore sa passkey : ouvre d'abord Probo Brain, clique « Pas de passkey ici ? Ouvrir avec mon téléphone », crée la passkey de ce PC, puis reviens ici.</p>
     <label>Adresse de Probo Brain<input id="serveur" autocomplete="off" spellcheck="false" placeholder="https://probo-brain.exemple.fr"></label>
     <label>Nom de cet appareil<input id="nom" autocomplete="off"></label>
     <label>Code de l'appli d'authentification<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
