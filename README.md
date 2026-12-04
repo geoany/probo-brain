@@ -60,6 +60,8 @@ To make the night tidy-up run, call it from cron:
 
 The assistant needs an OpenAI-compatible endpoint: set `AGENDA_LLM_URL`, `AGENDA_MODEL` and the key. All settings are listed in [.env.example](.env.example).
 
+Dictation in the chat is optional: with `MISTRAL_API_KEY` set (and `ffmpeg` installed), a microphone button appears next to the input and the recording is transcribed by Mistral's Voxtral.
+
 ## Connect an MCP client
 
 ```bash

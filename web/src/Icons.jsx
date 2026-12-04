@@ -26,6 +26,7 @@ export const IconSearch = p => (
 )
 export const IconLeft = p => (<S {...p}><path d="m14.5 5-7 7 7 7" /></S>)
 export const IconRight = p => (<S {...p}><path d="m9.5 5 7 7-7 7" /></S>)
+export const IconMicro = p => (<S {...p}><rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3" /></S>)
 export const IconSend = p => (<S {...p}><path d="M12 19V5M6 11l6-6 6 6" /></S>)
 export const IconPlus = p => (<S {...p}><path d="M12 5.5v13M5.5 12h13" /></S>)
 export const IconUndo = p => (<S {...p}><path d="M4 9.5h10a5 5 0 0 1 0 10h-5" /><path d="m8 5.5-4 4 4 4" /></S>)

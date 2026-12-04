@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, sAbonner } from './api.js'
 import { renderBloc } from './markdown.js'
-import { IconSend, IconPlus, IconChat, IconClose } from './Icons.jsx'
+import { IconSend, IconPlus, IconChat, IconClose, IconMicro, IconTrash, IconCheck2 } from './Icons.jsx'
+import { dicter, dicteePossible } from './dictee.js'
 import { Elephant } from './Brand.jsx'
 import { reponse } from './fx.js'
 
@@ -36,6 +37,11 @@ export default function Chat ({ state, reload, full, onClose }) {
   const [err, setErr] = useState('')
   const box = useRef(null)
   const zone = useRef(null)
+  // Dictation (dictee.js): the controller while the microphone is open, and
+  // whether the recording is being transcribed.
+  const [dictee, setDictee] = useState(null)
+  const [transcrit, setTranscrit] = useState(false)
+  const onde = useRef(null)
 
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight }, [msgs, live, pending, queued])
 
@@ -183,10 +189,40 @@ export default function Chat ({ state, reload, full, onClose }) {
    * The field is never disabled, it is precisely the moment when one wants
    * to add a sentence.
    */
-  const send = async () => {
-    const m = text.trim()
+  /**
+   * Dictation, as in AutoResto: the microphone opens with a short tone, the
+   * waveform follows the voice, then one of three ways out. Drop it, keep the
+   * text in the field to fix it, or send it right away.
+   */
+  const ouvrirMicro = async () => {
+    if (dictee) return
+    setErr('')
+    try {
+      const d = await dicter({ canvas: onde.current, transcrire: api.vocal })
+      setDictee(d)
+    } catch (e) { setErr(e.message) }
+  }
+  useEffect(() => { if (dictee) dictee.canvas = onde.current }, [dictee])
+
+  const finirDictee = async issue => {
+    if (!dictee || transcrit) return
+    if (issue !== 'supprimer') setTranscrit(true)
+    try {
+      const { texte } = await dictee.finir(issue)
+      if (issue === 'envoyer') send(texte)
+      else if (issue === 'garder') {
+        setText(t => [t.trim(), texte].filter(Boolean).join(' '))
+        setTimeout(() => zone.current?.focus(), 0)
+      }
+    } catch (e) { setErr(e.message) }
+    setTranscrit(false)
+    setDictee(null)
+  }
+
+  const send = async dit => {
+    const m = (typeof dit === 'string' ? dit : text).trim()
     if (!m) return
-    setText('')
+    if (typeof dit !== 'string') setText('')
     setMsgs(x => [...x, { id: `u-${++counter.current}`, role: 'user', content: m }])
     lastSent.current = m
     // Optimistic: if a turn is already running, this one waits behind. The
@@ -266,14 +302,28 @@ export default function Chat ({ state, reload, full, onClose }) {
           : null}
       </div>
 
-      <div className="cin">
-        <textarea ref={zone} rows={1} value={text} placeholder="Dis un truc…"
-          onChange={e => setText(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
-        {/* Never disabled while it answers: it is precisely the moment when
-            one wants to be able to add a sentence, it will wait its turn. */}
-        <button className="btn ico prim rond" onClick={send} title={pending ? 'Mettre à la suite' : 'Envoyer'}><IconSend size={16} /></button>
-      </div>
+      {dictee
+        ? (
+          <div className={`cin dictee${transcrit ? ' transcrit' : ''}`}>
+            <button className="btn ico nu rond" onClick={() => finirDictee('supprimer')} disabled={transcrit} title="Supprimer la dictée"><IconTrash size={16} /></button>
+            <canvas className="onde" ref={onde} aria-hidden="true" />
+            <button className="btn ico rond" onClick={() => finirDictee('garder')} disabled={transcrit} title="Garder le texte pour le modifier"><IconCheck2 size={16} /></button>
+            <button className="btn ico prim rond" onClick={() => finirDictee('envoyer')} disabled={transcrit} title="Envoyer la dictée"><IconSend size={16} /></button>
+          </div>
+          )
+        : (
+          <div className="cin">
+            <textarea ref={zone} rows={1} value={text} placeholder="Dis un truc…"
+              onChange={e => setText(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
+            {state.voix && dicteePossible()
+              ? <button className="btn ico nu rond" onClick={ouvrirMicro} title="Dicter"><IconMicro size={16} /></button>
+              : null}
+            {/* Never disabled while it answers: it is precisely the moment when
+                one wants to be able to add a sentence, it will wait its turn. */}
+            <button className="btn ico prim rond" onClick={send} title={pending ? 'Mettre à la suite' : 'Envoyer'}><IconSend size={16} /></button>
+          </div>
+          )}
       {err ? <div className="cerr" onClick={() => setErr('')}>{err}</div> : null}
     </div>
   )

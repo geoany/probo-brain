@@ -73,6 +73,8 @@ The server-to-front-end channel is a persistent SSE stream, `GET /api/events` (`
 
 Agent answers are **rendered as markdown** (`renderBloc` in `markdown.js`): lists, bold, headings and code blocks. The agent answers in markdown; rendered as raw text, the answer showed its asterisks and hyphens. User messages remain plain text because the user does not write markdown. Everything is escaped before rendering: this text comes from a model.
 
+**Dictation** (`web/src/dictee.js`, `server/voice.js`, `POST /api/vocal`) comes from AutoResto's chat. The microphone opens with a short rising tone, a waveform follows the voice, and the input area gives way to three buttons: drop the recording, keep the text in the field to fix it, or send it as is. The recording goes to the server raw; ffmpeg only re-wraps Chrome's WebM into Ogg (`-c:a copy`, no re-encoding) and Voxtral, at Mistral, transcribes it. No speech model ever runs on the server. Without `MISTRAL_API_KEY` the button is not shown (`bootstrap.voix`). `dictee.js` has no framework on purpose: the UI kit ships it as is to plain-JS pages.
+
 The input area **grows with the text** up to one third of the screen height, then scrolls within its own frame. Its height is reset to `auto` before each measurement, otherwise it never shrinks when text is deleted. `field-sizing` will handle this automatically once Safari supports it.
 
 ### Send and leave

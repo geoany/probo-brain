@@ -609,6 +609,10 @@ body.dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
   flex:1;min-width:0;min-height:var(--h);background:var(--input-bg);border-radius:var(--r-lg);
   padding:5px var(--s3);font-size:var(--fs-md);resize:none;overflow-y:hidden;color:var(--txt);line-height:1.5;
 }
+/* Dictation (dictee.js): the field gives way to the waveform and its three ways out. */
+.cin.dictee{align-items:center}
+.cin .onde{flex:1;min-width:0;height:var(--h)}
+.cin.dictee.transcrit .onde{opacity:.35}
 .cerr{color:var(--warn);font-size:var(--fs-sm);padding:0 var(--s3) var(--s2);cursor:pointer}
 
 .mwrap{display:flex;flex-direction:column;gap:var(--s2)}

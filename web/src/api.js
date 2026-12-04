@@ -99,6 +99,18 @@ export const api = {
   annuler: () => write('POST', '/historique/annuler', {}),
   refaire: () => write('POST', '/historique/refaire', {}),
 
+  // Dictation: the raw recording goes up, the text comes back (server/voice.js).
+  vocal: async (blob, type) => {
+    const res = await fetch('/api/vocal', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': type, ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}) },
+      body: blob
+    })
+    const d = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(d.error || "La dictée n'a pas pu être transcrite. Réessaie.")
+    return d.texte
+  },
   conversations: () => req('GET', '/conversations'),
   newConversation: title => req('POST', '/conversations', { title }),
   conversation: id => req('GET', `/conversations/${id}`),

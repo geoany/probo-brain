@@ -23,6 +23,7 @@ import {
   prochainCreneau, maintenant
 } from './schedule.js'
 import { monterFichiers } from './files.js'
+import { transcrire, voixActive, PLAFOND_VOCAL } from './voice.js'
 import { brancher, publier } from './bus.js'
 import { syncGcal, etatGcal, gcalActif } from './gcal.js'
 import { demarrerHorloge } from './clock.js'
@@ -166,6 +167,8 @@ api.get('/bootstrap', wrap((req, res) => {
     conversationId: conv.id,
     messages: listMessages(conv.id),
     model: MODEL,
+    // Dictation is offered only when a transcription key is configured.
+    voix: voixActive(),
     shortcuts: RACCOURCIS,
     // What is wrong: the night that failed, the retired model. The screen lights
     // a badge in the header when this list is not empty.
@@ -454,6 +457,19 @@ api.post('/chat', wrap((req, res) => {
   const conversationId = Number(req.body?.conversationId) || currentConversation().id
   res.status(202).json({ conversationId, ...enfiler(conversationId, message) })
 }))
+
+/* Dictation: the raw recording in the body, the text back (server/voice.js).
+   Not wrapped in a gesture: it writes nothing. */
+api.post('/vocal', express.raw({ type: () => true, limit: PLAFOND_VOCAL }), async (req, res) => {
+  try {
+    if (!voixActive()) return res.status(404).json({ error: 'dictée non configurée' })
+    const texte = await transcrire(req.body, req.get('content-type') || '')
+    res.json({ texte })
+  } catch (e) {
+    console.error('dictee :', e.message)
+    res.status(502).json({ error: 'La dictée n’a pas pu être transcrite. Réessaie.' })
+  }
+})
 
 /** Where the agent stands on this thread: to reread on arrival and on return to the foreground. */
 api.get('/chat/etat', wrap((req, res) => {
