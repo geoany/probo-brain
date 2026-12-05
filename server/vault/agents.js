@@ -39,11 +39,12 @@ function readEnv () {
   return { ...out, ...process.env }
 }
 
-/** The clients: COFFRE_TOKEN_<NOM> in the environment or ~/.env. Re-read on every call. */
-function clientDe (token) {
+/** The clients: <prefix><NOM> in the environment or ~/.env (COFFRE_TOKEN_ for the
+    vault, PB_MCP_TOKEN_ for server/mcp-http.js). Re-read on every call. */
+function clientDe (token, prefix = 'COFFRE_TOKEN_') {
   if (!token) return null
   for (const [k, v] of Object.entries(readEnv())) {
-    const m = k.match(/^COFFRE_TOKEN_([A-Z0-9_]+)$/)
+    const m = k.match(new RegExp(`^${prefix}([A-Z0-9_]+)$`))
     if (m && v && egal(v, token)) return m[1].toLowerCase()
   }
   return null

@@ -36,6 +36,7 @@ import { noterNote, etatNote } from './history.js'
 import { coffre, ORIGINES as VAULT_ORIGINS, RP_ID as VAULT_RP_ID } from './vault/human.js'
 import { agents as coffreAgents } from './vault/agents.js'
 import { extension as coffreExt } from './vault/extension.js'
+import { mcpAgents } from './mcp-http.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const WEB_DIST = resolve(here, '../web/dist')
@@ -523,6 +524,10 @@ app.use('/api', api)
 /* The agents (Claude Code, any other MCP client): their own token, never the app's.
    MCP on /coffre-agents/mcp (server/vault/agents.js). */
 app.use('/coffre-agents', coffreAgents)
+
+/* Probo Brain itself (KB and agenda) for a remote MCP client such as Grok: its own
+   token per client, PB_MCP_TOKEN_<NOM> (server/mcp-http.js). */
+app.use('/agents', mcpAgents)
 
 /* The browser extension: its own device token, paired with a passkey touch and
    the app code; every fill asks for a touch again (server/vault/extension.js). */

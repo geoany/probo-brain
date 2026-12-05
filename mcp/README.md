@@ -7,6 +7,8 @@ Two stdio servers connect any MCP client (Claude Code, for example) to Probo Bra
 | `agenda` | `mcp/agenda.js` | direct read access to the task database, plus `agenda_message`, the gateway to the app's own assistant |
 | `kb` | `mcp/kb.js` | the markdown knowledge base, read and write |
 
+The same tools, both servers' sets on one endpoint, are served over HTTP by the app itself for a remote client that cannot launch a local process (Grok, for example): `POST /agents/mcp` (Streamable HTTP, stateless), one token per client, `PB_MCP_TOKEN_<NAME>` in the environment or `~/.env`, re-read on every call. The tools live in `mcp/kb-tools.js` and `mcp/agenda-tools.js`; `mcp/kb.js`, `mcp/agenda.js` and `server/mcp-http.js` only register them, so a fix reaches every door at once.
+
 A third one, the vault, is served over HTTP by the app itself at `POST /coffre-agents/mcp`, with one token per client (`COFFRE_TOKEN_<NAME>`): see "The vault" in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 ```bash
