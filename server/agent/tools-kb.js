@@ -8,6 +8,8 @@ import { planifier, MAX_NOTES } from '../kb/router.js'
 import { completerPlusTard } from '../kb/card.js'
 import { noterNote, etatNote } from '../history.js'
 import { cheminRange, projetDe, majBoussoleProjet } from '../kb/projects.js'
+import { ajouterLigne } from '../kb/carnet.js'
+import { publier } from '../bus.js'
 
 /**
  * The knowledge base tools, in the same format as server/agent/tools.js.
@@ -57,6 +59,11 @@ export const defs = [
   ['kb_tree', "L'arborescence de la base de connaissance : les dossiers, combien de notes dans chacun, et les notes du dossier demandé. À appeler quand tu ne sais pas encore où quelque chose est rangé.", {
     folder: ['string', "un dossier précis, sinon toute l'arborescence"],
     depth: ['number', 'profondeur affichée, 2 par défaut']
+  }],
+  ['carnet_ajouter', "Ajoute UNE ligne en bas d'une note du carnet de l'utilisateur (ses listes et ses notes à la main : courses, idées, contacts, livres à lire), sans réécrire le reste. Crée la note si elle n'existe pas. C'est l'outil pour « ajoute du lait à mes courses », « note l'idée … », « garde le mail de … ». Une ligne par appel : pour trois articles, trois appels. Jamais kb_write sur une note du carnet.", {
+    note: ['string', "le nom de la note, tel que l'utilisateur le dit : « Courses », « Idées de posts », « Contacts »", true],
+    texte: ['string', 'la ligne à ajouter, telle quelle', true],
+    case: ['boolean', "vrai pour une case à cocher (un article, une chose à faire), faux pour une simple ligne de texte ; sans valeur, la ligne prend la forme de la note"]
   }],
   ['kb_related', "Les notes voisines d'une note dans le graphe : celles qu'elle cite, celles qui la citent, et ses sœurs de dossier. Sert à rebondir d'une note à l'autre sans repasser par la recherche.", {
     path: ['string', 'le chemin de la note', true],
@@ -317,6 +324,18 @@ export const handlers = {
     return `« ${a.title} » pointe maintenant vers « ${b.title} »${why ? ` (${String(why).trim()})` : ''}.`
   },
 
+  /* One line at the end of a notebook note: the gesture kb_write could not do
+     without rewriting (and once erasing) the whole note. */
+  carnet_ajouter: ({ note, texte, case: box }) => {
+    try {
+      const r = ajouterLigne({ note, texte, case: typeof box === 'boolean' ? box : (box === 'true' ? true : box === 'false' ? false : undefined) })
+      publier('kb', { carnet: r.note.path })
+      return r.message
+    } catch (e) {
+      return `RIEN AJOUTÉ. ${e.message}.`
+    }
+  },
+
   kb_tree: ({ folder, depth }) => {
     const total = compter()
     if (!total) return "La base de connaissance est vide : aucune note pour l'instant."
@@ -357,11 +376,12 @@ export const labels = {
   kb_write: 'écrit une note',
   kb_link: 'relie deux notes',
   kb_tree: 'parcourt la base de connaissance',
-  kb_related: 'regarde les notes voisines'
+  kb_related: 'regarde les notes voisines',
+  carnet_ajouter: 'écrit dans le carnet'
 }
 
 /** The tools that write: the interface refreshes only after those. */
-export const writers = ['kb_write', 'kb_link']
+export const writers = ['kb_write', 'kb_link', 'carnet_ajouter']
 
 /* The routes need to reindex without going through an agent tool. */
 export { reindexer }

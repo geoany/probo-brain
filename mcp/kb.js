@@ -38,6 +38,16 @@ const INSTRUCTIONS = (() => {
   return "La base de connaissance : notes markdown, recherche plein texte, graphe [[wiki]]. En début de tâche ou sur un sujet de fond, demander un plan de lecture à kb_route AVANT de répondre."
 })()
 
+// The service and its token, for carnet_ajouter: the environment first, then
+// the .env at the repo root (same reading as mcp/agenda.js).
+function projectEnv () {
+  try {
+    const txt = readFileSync(fileURLToPath(new URL('../.env', import.meta.url)), 'utf8')
+    return Object.fromEntries(txt.split('\n').map(l => l.match(/^([A-Z0-9_]+)=(.*)$/)).filter(Boolean)
+      .map(m => [m[1], m[2].trim().replace(/^["']|["']$/g, '')]))
+  } catch { return {} }
+}
+
 const server = new McpServer({ name: 'kb', version: '1.0.0' }, {
   instructions: INSTRUCTIONS
 })
@@ -114,6 +124,32 @@ server.registerTool('kb_link', {
   }
 }, async (args) => {
   const out = handlers.kb_link(args)
+  reindexer()
+  return text(out)
+})
+
+server.registerTool('carnet_ajouter', {
+  description: "Ajoute UNE ligne en bas d'une note du carnet de l'utilisateur (carnet/ : courses, idées, contacts, livres à lire), sans réécrire le reste ; crée la note si elle n'existe pas. Pour « ajoute du lait à mes courses », « note l'idée … », « garde le mail de … ». Une ligne par appel. Jamais kb_write sur une note du carnet.",
+  inputSchema: {
+    note: z.string().describe("le nom de la note, tel que l'utilisateur le dit : « Courses », « Idées de posts »"),
+    texte: z.string().describe('la ligne à ajouter, telle quelle'),
+    case: z.boolean().optional().describe("vrai pour une case à cocher, faux pour une ligne de texte ; sans valeur, la ligne prend la forme de la note")
+  }
+}, async (args) => {
+  /* Through the running app when it answers, so its screens refresh at once;
+     straight to the files otherwise, so the line is never lost. */
+  const env = projectEnv()
+  const base = process.env.AGENDA_URL || env.AGENDA_URL
+  const tok = process.env.AGENDA_TOKEN || env.AGENDA_TOKEN
+  if (base && tok) {
+    try {
+      const res = await fetch(`${base.replace(/\/$/, '')}/api/kb/carnet/ajouter`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tok}` }, body: JSON.stringify(args), signal: AbortSignal.timeout(8000) })
+      const d = await res.json()
+      if (res.ok) return text(d.message)
+      if (res.status === 400) return text(`RIEN AJOUTÉ. ${d.error}.`)
+    } catch {}
+  }
+  const out = handlers.carnet_ajouter(args)
   reindexer()
   return text(out)
 })
