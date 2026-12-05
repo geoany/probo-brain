@@ -145,6 +145,12 @@ Assigned hues, not hashed (`Kb.jsx`): knowledge orange (28), platforms green
 (145), memory red (0), archives blue (220), root blue (210). The top-level folder
 is vivid; files and sub-folders are lighter, same hue.
 
+The notebook gives each KIND of note its own hue, on its icon tile and its
+editor label: text blue (210), checklist teal (168), drawing orange (28), mind
+map violet (280). A rule separates two notes in the list, so a row reads at a
+glance as one note. A TLDR colours its table rows and cards in turn (28, 168,
+210, 330, 48, 265); its callout is the warning colour.
+
 ## Files
 
 - Scale, blocks, shell, outliner, chat: `web/src/styles.css`

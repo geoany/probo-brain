@@ -164,6 +164,7 @@ The same file bounds and doses the turn:
 | `list_trash` / `restore_task` | What was deleted, and how to get it back |
 | `schedule_task` / `day_schedule` / `next_slot` | Time slots |
 | `kb_search` / `kb_read` / `kb_write` / `kb_tree` / `kb_related` | The knowledge base |
+| `carnet_ajouter` | One line at the end of a notebook note, without rewriting it |
 
 ## Checking moves nothing else
 
@@ -534,24 +535,46 @@ node --env-file=.env scripts/kb-bench.mjs moteur routeur --detail
 
 The agent then reads freely: `kb_read` reads a note, one part (`partie`: number or part of a heading) or a folder, returning each note's card; `kb_search` searches for a precise word.
 
-**Cards fill themselves in** (`server/kb/card.js`): a note saved without `these` or `sert_a`, in the app or through `kb_write`, receives its EMPTY fields from the same small model 20 seconds after the last save, once. Filled fields are never touched, so a manually corrected card remains unchanged. This never happens for `boussole.md` files or `savoir/sources/`. If the note changed during the call, nothing is written.
+**Cards fill themselves in** (`server/kb/card.js`): a note saved without `these` or `sert_a`, in the app or through `kb_write`, receives its EMPTY fields from the same small model 20 seconds after the last save, once. Filled fields are never touched, so a manually corrected card remains unchanged. This never happens for `boussole.md` files, `savoir/sources/` or the notebook (`carnet/`). If the note changed during the call, nothing is written.
+
+**So does the TLDR of a knowledge note** (`ecrireTldr` in `card.js`): a note of `savoir/` or `outreach/` without one gets it from the same model, reasoning on, in the same pass. It is what the user reads first, in under a minute, before asking a model for more. **Its shape follows the source**, that is the whole brief of the prompt: a talk, an essay or a rule fits on a post-it (two to four sentences); a whole book or a course gets one idea per chapter, in a table or in cards, then its limit or its trick in a quote. It is plain markdown at the TOP of the body, between `<!-- tldr -->` and `<!-- /tldr -->` (`separerTldr` / `avecTldr` in `store.js`): several lines with a table cannot live in the flat frontmatter, and a model opening the file reads it first. A rewrite that drops it loses nothing, the job writes it again. `node --env-file=.env scripts/kb-tldr.mjs` fills the notes that predate the job (`--redo <path>` rewrites one).
+
+**A rewrite keeps what it does not understand.** `ecrireNote` carries over, verbatim, every frontmatter line whose key it does not know (`lignesInconnues`): dropping them would erase, in silence, what a human or another tool wrote there.
 
 **The journal**: every plan leaves a line in `data/kb/routeur-journal.jsonl` containing the request, returned notes, subjects and duration. `node scripts/router-report.mjs [jours]` reports real behaviour without calling a model again.
 
+`carnet/` (the notebook) is excluded from the plan's candidates but not from search: a shopping list is found by a word, never by meaning, and it would only dilute the plan.
+
 `savoir/sources/`, containing raw transcripts, is excluded from both search and plan candidates. These are raw materials whose knowledge has already been extracted. They remain on disk and can be opened with `kb_read` and through the tree. `chercher(q, { tout: true })` puts them back into results on explicit request.
 
-**The KB screen refreshes itself**, like the planner: the tree and current note reload when entering the screen and returning to the foreground. There is no regular polling, and nothing moves while reading. Without this, the application had to be closed and reopened to see a note written by the agent or Claude Code, exactly the defect the rest of the project forbids.
+**The KB screen refreshes itself**, like the planner: the tree and current note reload when entering the screen and returning to the foreground, and the notebook also reloads on the `kb` event of the shared stream, sent by every notebook write (a line added by an agent shows up at once). A screen ignores the echo of its own saves (`ECRAN` in `api.js`), and a note being typed in is never replaced under the caret. There is no regular polling, and nothing moves while reading. Without this, the application had to be closed and reopened to see a note written by the agent or Claude Code, exactly the defect the rest of the project forbids.
 
 **Directory traversal is rejected**: the resolved path must remain under the root, `..` and absolute paths are rejected, and a null byte is rejected. An LLM write must never escape `data/kb/`.
 
-**The KB screen has the tree and search on the left, and the note on the right.** The link graph is never drawn there: the user does not read it, and thirty notes organized by subject can be read at once in the tree. Links live in files for the model; `server/kb/graph.js` derives a note's neighbours for `kb_related`. On a phone, opening a note switches to the note and the arrow returns to the tree.
+**The KB screen has two tabs, Carnet and Savoir, one search for both, and the note on the right.** The link graph is never drawn there: the user does not read it, and thirty notes organized by subject can be read at once in the tree. Links live in files for the model; `server/kb/graph.js` derives a note's neighbours for `kb_related`. On a phone, opening a note switches to the note and the arrow returns to the tree.
 
 **A folder is recognized by its coloured icon, not a badge.** The icon replaces the chevron and conveys three things at once: family through hue, depth through shade and state through a closed or lifted flap. These are two drawings, not a rotation; a folder does not open by rotating. Hue comes from the FIRST-LEVEL folder name, never its list position, otherwise adding a folder would repaint all the others and destroy visual memory. Subfolders retain its hue and darken one step per level, so orange becomes progressively darker orange. **Saturation rises as lightness falls**, and this is not decoration: on an almost black background, a darkened but unsaturated colour turns grey, and three subfolders from different families would end up identical. Both scales stop at four levels. A note uses its folder colour at half ink, otherwise a list of twenty notes becomes a Christmas tree.
 
 Nothing was taken from GitHub for these pieces: `gray-matter` pulled in three dependencies for six flat keys, and `[[wiki]]` parsers are `markdown-it` plugins abandoned for six years. These building blocks are hand-written.
 
-**A note reads top to bottom in one column**: title, a TL;DR (`these`, what the note asserts in one sentence), then the text. Nothing else. `contre`, `exception`, `sert_a`, links, tags and the "Voir aussi" block remain in the file for the model but are not displayed. Rendering has its own engine (`web/src/note-md.js`, separate from chat): paragraphs split over several lines, tables, quotes, nested lists and four heading levels. It removes every HTML comment from display, including the `<!-- tisse -->` block, "Voir aussi" sections and lines, and the leading title when it repeats the note title.
+**A note reads top to bottom in one column**: title, the TLDR in colour, the "see also" with the reason of each link, then **the whole note folded in one block**. The screen gives the TLDR its shape: a table's first column is coloured row by row, a list whose lines open on `**Name** :` becomes cards, a quote becomes a callout, and a long table stacks into cards when the column is narrow (a container query on `.kbbody`). The "see also" come from `server/kb/voir.js`: the woven block, a `## Voir aussi` section or the lines `kb_link` appends, each resolved to a real path by the index. A note without a TLDR shows its `these`, then its text, open. The card fields (`these`, `contre`, `sert_a`, `exception`) and tags stay in the file for the models and are NOT displayed: the user asked not to see the index. Rendering has its own engine (`web/src/note-md.js`, separate from chat): paragraphs split over several lines, tables, quotes, nested lists and four heading levels. It removes every HTML comment from display, including the `<!-- tisse -->` block, "Voir aussi" sections and lines, and the leading title when it repeats the note title.
 
-The screen is for **reading**; notes are written through the agent's tools.
+The Savoir tab is for **reading**; knowledge notes are written through the agent's tools. The notebook is the one place one writes by hand.
+
+### The notebook (`server/kb/carnet.js`, `web/src/carnet.js`)
+
+**The one place where the user writes by hand**, like a phone's notes app: shopping lists, ideas, a contact's email, a sketch. The notes live in `carnet/` of the base, one markdown file each, so that any model reads them with no format of its own:
+
+- **text and checklists** mixed: one line per line, a box is `- [ ] milk` or `- [x] bread`;
+- **a mind map** (`type: carte`): a nested list, the centre first; each bubble's place on screen rides at the end of its line in an HTML comment (`- Venue <!-- 270,160 -->`), and a line written without one is placed around its parent;
+- **a drawing** (`type: dessin`): the note holds `![title](name.svg)` and the strokes live in that SVG beside it, real colours on a white sheet, so a vision model can look at it; the screen reads the polylines back to keep drawing.
+
+**Nothing moves on its own**: pinned first (`pinned: true`), then by birth (`created`); editing a note never brings it up, and a checked box is struck through and STAYS IN PLACE. The file name follows the title (the screen saves while one types, so the first save of "Office plan" happens at "O"); notebook notes are not cited by `[[links]]`, nothing breaks.
+
+**The screen exchanges a structure, never markdown** (`GET/PUT/DELETE /api/kb/carnet`): parsing and writing live in `carnet.js` only, so the app, the MCP server, the assistant and Grok Bot cannot drift apart. **An agent adds one line** through `carnet_ajouter` (`POST /api/kb/carnet/ajouter`): the note is found by its name, created when missing, and the line takes the note's shape unless `case` says otherwise. It is the gesture `kb_write` could not do without rewriting, and once erasing, a whole note.
+
+**The editor is plain DOM, not React** (`web/src/carnet.js`, mounted by `Kb.jsx`): every line is a `contentEditable`, and a React render while typing rewrites the field and throws the caret back (the trap of "the input is never rewritten while typing"). The model changes, the DOM being typed in is kept, only a structural gesture redraws. A brand-new note asks its kind (text, checklist, drawing, mind map); Enter in a line makes the next one of the same kind; Backspace at the start of a box turns it to text; dictation is the chat's (`dictee.js`, Voxtral). Saves are debounced and flushed when leaving a note, the tab or the page. Deleting shows "Annuler", which saves the note again.
+
+`node scripts/e2e-carnet.mjs` drives all of it in a headless Chromium on a throwaway base, mouse and keyboard, and checks each gesture on disk.
 
 Two stdio MCP servers, registered in Claude Code's user configuration, connect any LLM to the project with two authorization levels: `mcp/kb.js` (server `kb`, read-write knowledge base) and `mcp/agenda.js` (server `agenda`, direct read access to the task database plus `agenda_message`, which carries a free-form instruction to the application agent; no direct-write tool exists in the code).
