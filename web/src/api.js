@@ -17,6 +17,9 @@ export function bootToken () {
   return localStorage.getItem(KEY) || ''
 }
 
+/** This screen's name on the event bus (see kbSaveCarnet). */
+export const ECRAN = Math.random().toString(36).slice(2, 10)
+
 export const getToken = () => localStorage.getItem(KEY) || ''
 export const setToken = t => localStorage.setItem(KEY, t)
 
@@ -87,6 +90,11 @@ export const api = {
   kbMoveNote: (from, to, g) => write('POST', '/kb/move', { from, to }, g),
   // Sorting by the negative: the pile of notes to judge, and the verdict on one.
   kbSearch: q => req('GET', `/kb/search?q=${encodeURIComponent(q)}`),
+  // The notebook: the screen sends a structure, the server writes the markdown.
+  // `ECRAN` names this screen, so that it ignores the echo of its own saves.
+  kbCarnet: () => req('GET', '/kb/carnet'),
+  kbSaveCarnet: note => req('PUT', '/kb/carnet', { ...note, _de: ECRAN }),
+  kbDeleteCarnet: path => req('DELETE', `/kb/carnet?path=${encodeURIComponent(path)}&de=${ECRAN}`),
   kbReindex: () => req('POST', '/kb/reindex', {}),
 
   // The trash: no deletion is final any more.
@@ -178,7 +186,7 @@ export function ouvrirEvenements (onEvent) {
       if (failures > 5) return
       setTimeout(() => { if (!closed && es.readyState === EventSource.CLOSED) open(!!getToken()) }, 1000 * failures)
     }
-    for (const type of ['message', 'refresh', 'chat']) {
+    for (const type of ['message', 'refresh', 'chat', 'kb']) {
       es.addEventListener(type, e => {
         let data = {}
         try { data = JSON.parse(e.data) } catch {}

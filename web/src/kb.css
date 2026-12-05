@@ -16,7 +16,7 @@
 /* ------------------------------- the left column ----------------------- */
 
 .kbcol{
-  width:250px;flex:none;display:flex;flex-direction:column;min-height:0;
+  width:270px;flex:none;display:flex;flex-direction:column;min-height:0;
   border-right:1px solid var(--line);background:var(--panel);
 }
 
@@ -180,12 +180,216 @@
 .kbmd th,.kbmd td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .kbmd th{color:var(--txt);font-weight:600;border-bottom-color:var(--line2)}
 
+
+/* ------------------------------- the two tabs --------------------------- */
+
+.kbseg{flex:none;padding:var(--s2) var(--s3) 0}
+.kbseg .seg{display:flex}
+.kbseg .seg button{flex:1}
+.kbnew{flex:none;padding:var(--s2) var(--s3)}
+.kbnew .btn{width:100%;justify-content:center}
+.kbgroupe{
+  font:600 var(--fs-xs)/1 var(--fu);letter-spacing:.06em;text-transform:uppercase;color:var(--dimmer);
+  padding:12px 14px 6px;display:flex;align-items:center;gap:6px;
+}
+.kbrien{padding:14px;color:var(--dimmer);font-size:var(--fs-sm)}
+
+/* ------------------------------- the notebook list ---------------------- */
+
+/* One row per note: an icon and a colour for its kind, a rule between rows.
+   Without them the notes ran into each other and one could not tell where
+   to tap (his remark of 5 December 2026). */
+.cn{
+  display:flex;align-items:flex-start;gap:10px;width:100%;padding:10px 12px 11px;text-align:left;
+  background:transparent;border:0;border-bottom:1px solid var(--line);cursor:pointer;font:inherit;color:inherit;
+}
+.kbgroupe + .cn{border-top:1px solid var(--line)}
+.cn:hover{background:var(--row-hover)}
+.cn.on{background:var(--acc-bg);box-shadow:inset 2px 0 0 var(--acc)}
+.cn-ico,.ch-ico{
+  flex:none;width:30px;height:30px;border-radius:var(--r-sm);display:flex;align-items:center;justify-content:center;
+  background:hsl(var(--h) 70% 50% / .15);color:hsl(var(--h) 72% 62%);
+}
+[data-theme=light] .cn-ico,[data-theme=light] .ch-ico{color:hsl(var(--h) 70% 38%)}
+.cn-corps{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.cn-t{display:flex;align-items:center;gap:6px;min-width:0;color:var(--txt);font-size:var(--fs-sm);font-weight:600;line-height:1.3}
+.cn-t span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cn-t .vide{color:var(--dimmer);font-weight:500}
+.cn-t svg{flex:none;color:var(--acc)}
+.cn-t .cn-n{flex:none;font-size:var(--fs-xs);font-weight:500;color:var(--dimmer);font-variant-numeric:tabular-nums}
+.cn-p{display:flex;flex-direction:column;gap:3px;color:var(--dim);font-size:var(--fs-xs);line-height:1.4;min-width:0}
+.cn-p .l{display:flex;align-items:center;gap:6px;min-width:0}
+.cn-p .l span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cn-p .mini{flex:none;width:10px;height:10px;border:1.2px solid var(--cb-line);border-radius:var(--r-sm)}
+.cn-p .l.ok span{text-decoration:line-through;color:var(--dimmer)}
+.cn-p .l.ok .mini{background:var(--acc);border-color:var(--acc)}
+.cn-p .tx{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cn-p .vign{width:64px;height:40px;border:1px solid var(--line2);border-radius:var(--r-sm);background:var(--bg)}
+
+/* ------------------------------- the notebook editor -------------------- */
+
+.kbtabs .outils{display:flex;gap:2px}
+.btn.on-pin{color:var(--acc)}
+.kbetat{
+  display:flex;align-items:center;gap:4px;color:var(--dimmer);font-size:var(--fs-xs);
+  opacity:0;transition:opacity .3s;white-space:nowrap;
+}
+.kbetat.vu{opacity:1}
+.kbetat svg{color:var(--acc)}
+.cned{padding:var(--s5) var(--s5) 80px;display:flex;flex-direction:column;gap:var(--s3);max-width:780px}
+.cned h1{margin:0;color:var(--txt-strong);font-size:var(--fs-xl);font-weight:600;line-height:1.25;letter-spacing:-.01em;outline:none}
+.cned h1:empty::before{content:'Titre';color:var(--dimmer)}
+.cnd{font-size:var(--fs-xs);color:var(--dimmer);margin-top:-6px;display:flex;align-items:center;gap:6px}
+.cnd .g{display:inline-flex;align-items:center;gap:4px;color:hsl(var(--h) 72% 62%)}
+[data-theme=light] .cnd .g{color:hsl(var(--h) 70% 38%)}
+.cls{display:flex;flex-direction:column;gap:2px}
+.cl{display:flex;align-items:flex-start;gap:10px;padding:5px 8px;margin:0 -8px;border-radius:var(--r-sm)}
+.cl:focus-within{background:var(--row-hover);box-shadow:inset 2px 0 0 var(--acc)}
+.cl .cb{margin-top:4px}
+.ct{
+  flex:1;min-width:0;outline:none;color:var(--txt);font-size:var(--fs-md);line-height:1.55;overflow-wrap:anywhere;
+  text-decoration-line:none;text-decoration-thickness:1.5px;transition:color .26s var(--ease) .12s;
+}
+.ct:empty::before{content:attr(data-ph);color:var(--dimmer)}
+/* A checked box is struck through and STAYS where it is. */
+.cl.ok .ct{color:var(--done);text-decoration-line:line-through}
+.cl.p .ct{color:var(--txt2)}
+.cnaide{font-size:var(--fs-xs);line-height:1.5;color:var(--dimmer);margin-top:var(--s2)}
+.cnaide kbd{font-size:10px;border:1px solid var(--line2);border-radius:var(--r-sm);padding:2px 5px;color:var(--dim)}
+.cnaide b{color:var(--dim)}
+.brut{
+  margin:0;padding:var(--s4);background:var(--input-bg);border:1px solid var(--line2);border-radius:var(--r);
+  font:500 13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--txt);white-space:pre-wrap;overflow-wrap:anywhere;
+}
+/* Dictation: the same waveform as the chat's, above the note. */
+.kbdictee{display:flex;align-items:center;gap:var(--s2);margin:var(--s3) var(--s5) 0;padding:6px 8px;border:1px solid var(--acc-line);background:var(--acc-bg);border-radius:var(--r)}
+.kbdictee .onde{flex:1;min-width:0;height:var(--h)}
+.kbdictee.transcrit .onde{opacity:.35}
+
+/* A new note asks what it is. */
+.choix-q{font-size:var(--fs-sm);font-weight:600;color:var(--dim);margin:var(--s2) 0 0}
+.choix{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}
+.ch{
+  display:flex;align-items:center;gap:12px;padding:14px;text-align:left;background:var(--card);
+  border:1px solid var(--line2);border-radius:var(--r);cursor:pointer;font:inherit;color:inherit;transition:border-color .15s,background .15s;
+}
+.ch:hover{border-color:hsl(var(--h) 70% 55%);background:hsl(var(--h) 70% 50% / .06)}
+.ch .ch-ico{width:40px;height:40px}
+.ch b{display:block;color:var(--txt-strong);font-size:var(--fs-md);font-weight:650;line-height:1.2}
+.ch span span{display:block;color:var(--dim);font-size:var(--fs-xs);line-height:1.4;margin-top:3px}
+
+/* The drawing: strokes on a dotted sheet. */
+.dz-outils{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pastille{width:22px;height:22px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0;background:var(--c);box-shadow:inset 0 0 0 2px var(--bg)}
+.pastille.on{border-color:var(--c)}
+.dz-outils .sep{width:1px;height:20px;background:var(--line2);margin:0 4px}
+.feuille{
+  position:relative;width:100%;aspect-ratio:16/10;border:1px solid var(--line2);border-radius:var(--r);
+  background-color:var(--panel);background-image:radial-gradient(var(--line2) 1px,transparent 1.2px);background-size:18px 18px;
+  touch-action:none;cursor:crosshair;overflow:hidden;
+}
+.feuille canvas{position:absolute;inset:0;width:100%;height:100%}
+
+/* The mind map: bubbles linked by curves. */
+.mm{position:relative;width:100%;aspect-ratio:16/10;border:1px solid var(--line2);border-radius:var(--r);background:var(--panel);overflow:hidden;touch-action:none;user-select:none}
+.mm svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.mm path{fill:none;stroke:hsl(var(--h) 70% 55%);stroke-width:2;opacity:.75}
+.bulle{
+  position:absolute;transform:translate(-50%,-50%);padding:6px 12px;border-radius:999px;background:var(--card);
+  border:1.5px solid hsl(var(--h) 70% 55%);color:var(--txt);font-size:13px;font-weight:550;line-height:1.25;
+  white-space:nowrap;cursor:grab;outline:none;max-width:200px;overflow:hidden;text-overflow:ellipsis;
+}
+.bulle.n2{font-weight:450;font-size:12px;padding:4px 10px;border-style:dashed;color:var(--txt2)}
+.bulle.racine{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700;font-size:14px;padding:8px 16px}
+.bulle.sel{box-shadow:0 0 0 4px hsl(var(--h) 70% 55% / .28)}
+.bulle.racine.sel{box-shadow:0 0 0 4px var(--acc-line)}
+.bulle[contenteditable=true]{cursor:text;text-overflow:clip;max-width:none}
+.bulle.glisse{cursor:grabbing;z-index:2}
+
+/* The screen's own message, with its « Annuler ». */
+.kb{position:relative}
+.kbtoast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:6;white-space:nowrap;display:flex;align-items:center;gap:var(--s3)}
+.kbtoast button{background:none;border:0;color:var(--acc);font-weight:600;font-size:var(--fs-sm);cursor:pointer;padding:0}
+
+/* ------------------------------- reading: TLDR, see also, whole note ---- */
+
+.kbpl{
+  margin:0 0 var(--s2);font-size:var(--fs-xs);font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--dimmer);display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;
+}
+.kbpl small{text-transform:none;letter-spacing:.02em;font-weight:500}
+
+/* The TLDR: plain markdown in the file, the colour comes from here. */
+.tldr{padding:var(--s4) var(--s5) var(--s5);background:var(--acc-bg);border:1px solid var(--acc-line);border-radius:var(--r)}
+.tldr .lab{display:flex;align-items:center;gap:8px;margin-bottom:12px;color:var(--acc);font-size:var(--fs-xs);font-weight:700;letter-spacing:.08em}
+.tldr .lab .temps{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-weight:600;letter-spacing:.02em}
+.tldr .kbmd{color:var(--txt-strong)}
+.tldr .kbmd > :last-child,.tldr .kbmd > .mdtable:last-child table{margin-bottom:0}
+.tldr .kbmd p{font-size:17px;font-weight:500;line-height:1.55;margin:0 0 14px;color:var(--txt-strong)}
+.tldr .kbmd p strong{font-weight:700;color:var(--txt-strong);background:linear-gradient(transparent 60%,var(--acc-line) 60%)}
+.tldr .kbmd .mdtable{margin:0 0 12px;overflow-x:auto}
+.tldr .kbmd table{border-collapse:separate;border-spacing:0 6px;width:100%;font-size:var(--fs-sm);line-height:1.45}
+.tldr .kbmd th{white-space:nowrap;padding:0 12px;border:0;color:var(--dim);font-size:var(--fs-xs);font-weight:600;letter-spacing:.05em;text-transform:uppercase;text-align:left}
+.tldr .kbmd td{padding:9px 12px;border:0;background:var(--card);color:var(--txt2);vertical-align:top}
+.tldr .kbmd td:first-child{border-radius:var(--r-sm) 0 0 var(--r-sm);box-shadow:inset 3px 0 0 hsl(var(--h) 75% 56%);color:hsl(var(--h) 75% 64%);font-weight:650;white-space:nowrap}
+.tldr .kbmd td:last-child{border-radius:0 var(--r-sm) var(--r-sm) 0}
+.tldr .kbmd td strong{color:inherit;background:none}
+.tldr .kbmd ul{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.tldr .kbmd li{margin:0;padding:10px 12px 11px;background:var(--card);border-radius:var(--r-sm);box-shadow:inset 0 3px 0 hsl(var(--h) 75% 56%);color:var(--txt2);font-size:var(--fs-sm);line-height:1.45}
+.tldr .kbmd li strong{display:block;margin-bottom:3px;color:hsl(var(--h) 75% 64%);font-weight:700;background:none}
+.tldr tbody tr:nth-child(6n+1),.tldr .kbmd li:nth-child(6n+1){--h:28}
+.tldr tbody tr:nth-child(6n+2),.tldr .kbmd li:nth-child(6n+2){--h:168}
+.tldr tbody tr:nth-child(6n+3),.tldr .kbmd li:nth-child(6n+3){--h:210}
+.tldr tbody tr:nth-child(6n+4),.tldr .kbmd li:nth-child(6n+4){--h:330}
+.tldr tbody tr:nth-child(6n+5),.tldr .kbmd li:nth-child(6n+5){--h:48}
+.tldr tbody tr:nth-child(6n+6),.tldr .kbmd li:nth-child(6n+6){--h:265}
+[data-theme=light] .tldr .kbmd td:first-child,[data-theme=light] .tldr .kbmd li strong{color:hsl(var(--h) 70% 36%)}
+.tldr .kbmd blockquote{margin:0 0 12px;padding:10px 14px;border:0;border-left:3px solid var(--warn);background:var(--card);border-radius:var(--r-sm)}
+.tldr .kbmd blockquote p{font-size:15px;line-height:1.5;margin:0;color:var(--txt2)}
+.tldr .kbmd blockquote p strong{background:none;color:var(--warn)}
+/* A long table stacks into cards when the note is narrow (a phone, a half screen). */
+@container (max-width:560px){
+  .tldr .long table,.tldr .long tbody{display:block}
+  .tldr .long thead{display:none}
+  .tldr .long tr{display:grid;margin-bottom:6px;background:var(--card);border-radius:var(--r-sm);box-shadow:inset 3px 0 0 hsl(var(--h) 75% 56%);padding:8px 0}
+  .tldr .long td{background:none !important;box-shadow:none !important;border-radius:0 !important;padding:1px 12px !important;white-space:normal !important}
+  .tldr .kbmd ul{grid-template-columns:1fr}
+}
+
+/* See also, with the reason of each link. */
+.voir{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.voir-l{
+  display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:baseline;width:100%;padding:10px 4px;
+  text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);font:inherit;color:inherit;cursor:default;
+}
+.voir-l.lien{cursor:pointer}
+.voir-l.lien:hover .voir-t{color:var(--acc)}
+.voir-l .kbpast{align-self:center}
+.voir-t{color:var(--txt);font-weight:600;font-size:var(--fs-sm)}
+.voir-l:not(.lien) .voir-t{color:var(--dim)}
+.voir-p{grid-column:2;color:var(--dim);font-size:var(--fs-xs);line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* The whole note, one fold. */
+.entiere{border:1px solid var(--line2);border-radius:var(--r);background:var(--panel)}
+.entiere-t{
+  width:100%;display:flex;align-items:center;gap:10px;padding:14px 16px;background:transparent;border:0;cursor:pointer;
+  text-align:left;font:inherit;font-size:var(--fs-md);font-weight:600;color:var(--txt);
+}
+.entiere-t:hover{color:var(--acc)}
+.entiere-t .chev{flex:none;display:flex;color:var(--dimmer);transition:transform .18s var(--ease)}
+.entiere.ouvert .entiere-t .chev{transform:rotate(90deg);color:var(--acc)}
+.entiere-t .lg{margin-left:auto;font-size:var(--fs-xs);font-weight:500;color:var(--dimmer);white-space:nowrap}
+.entiere-c{padding:4px 18px 18px;border-top:1px solid var(--line)}
+.kbmd .mdh2{font-size:var(--fs-lg)}
+
 /* ------------------------------- widths -------------------------------- */
 
 /* Half of a 16/9 screen, the user's main use: the column tightens
    so the note keeps a correct reading width. */
 @media (max-width:1279px) and (min-width:861px){
-  .kbcol{width:206px}
+  .kbcol{width:220px}
+  .cn-ico{width:26px;height:26px}
+  .choix{grid-template-columns:1fr}
 }
 
 /* Phone: the two columns do not fit side by side, they replace each
@@ -198,7 +402,20 @@
   .kb.lu .kbcol{display:none}
   .kb.lu .kbmain{display:flex;flex:1}
   .kbback{display:flex !important}
-  .kbnote{padding:var(--s4) var(--s4) 80px}
+  .kbnote,.cned{padding:var(--s4) var(--s4) 80px}
+  .kbnote{gap:var(--s4)}
   .kbpath{display:none}
+  .tldr{padding:var(--s3) var(--s3) var(--s4)}
+  .tldr .kbmd p{font-size:16px}
+  .cl .cb{width:18px;height:18px}
+  .outils .btn.ico{width:34px;height:34px}
+  .choix{grid-template-columns:1fr}
+  /* The map grows taller on a phone; the drawing keeps its proportions,
+     otherwise a circle drawn on the PC would come back as an oval. */
+  .mm{aspect-ratio:10/13}
+  .bulle{font-size:11px;padding:4px 8px}
+  .bulle.n2{font-size:10.5px;padding:3px 7px}
+  .bulle.racine{font-size:12px;padding:6px 10px}
+  .kbtoast{bottom:16px}
 }
 
