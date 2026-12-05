@@ -108,7 +108,7 @@ export function cheminNote (rel) {
  * is ignored, never an error: a malformed note must stay readable.
  */
 
-const KEYS = ['title', 'tags', 'created', 'updated', 'source']
+const KEYS = ['title', 'type', 'pinned', 'tags', 'created', 'updated', 'source']
 
 /*
  * The fields that WEAVING writes, and that any rewrite must keep.
@@ -157,7 +157,27 @@ export function parseFrontmatter (texte) {
 /** A value that contains a colon would break the re-reading: we quote it. */
 const quote = v => (/[:#\n]/.test(String(v)) ? `"${String(v).replace(/"/g, "'")}"` : String(v))
 
-export function serialiserFrontmatter (meta) {
+/*
+ * The frontmatter lines this code does not know (`modifie:`, `version:`,
+ * a hand-made list...), verbatim, continuation lines included. A rewrite
+ * carries them over: dropping what we do not understand would erase, in
+ * silence, what a human or another tool wrote there.
+ */
+export function lignesInconnues (texte) {
+  const m = String(texte ?? '').replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---/)
+  if (!m) return []
+  const known = new Set([...KEYS, ...WEAVE_KEYS])
+  const out = []
+  let keep = false
+  for (const line of m[1].split('\n')) {
+    const kv = line.match(/^([A-Za-z_][A-Za-z0-9_-]*)\s*:/)
+    if (kv) keep = !known.has(kv[1])
+    if (keep) out.push(line)
+  }
+  return out
+}
+
+export function serialiserFrontmatter (meta, extra = []) {
   const lines = []
   for (const key of [...KEYS, ...WEAVE_KEYS]) {
     const v = meta[key]
@@ -169,6 +189,7 @@ export function serialiserFrontmatter (meta) {
     }
     lines.push(`${key}: ${quote(v)}`)
   }
+  lines.push(...extra)
   return `---\n${lines.join('\n')}\n---\n`
 }
 
@@ -230,6 +251,10 @@ export function lireNote (rel) {
     // that they are not in the exception, hence look at the real situation.
     exception: meta.exception || '',
     tisse: meta.tisse || '',
+    // The notebook (carnet/): the kind of note ("dessin", "carte", or nothing
+    // for text and checklists) and whether it is pinned at the top.
+    type: meta.type || '',
+    pinned: meta.pinned === 'true',
     body,
     raw: brut,
     mtime: Math.floor(st.mtimeMs),
@@ -248,7 +273,7 @@ export function lireNote (rel) {
  * by a model must not make a two-year-old note younger, otherwise any sort by
  * age becomes wrong on the agent's first pass.
  */
-export function ecrireNote (rel, { title, body = '', tags, source, created, these, contre, sert_a, exception } = {}) {
+export function ecrireNote (rel, { title, body = '', tags, source, created, these, contre, sert_a, exception, type, pinned } = {}) {
   const chemin = cheminNote(rel)
   const abs = resoudre(chemin)
   const oldNote = existsSync(abs) ? lireNote(chemin) : null
@@ -280,11 +305,15 @@ export function ecrireNote (rel, { title, body = '', tags, source, created, thes
     contre: contre ?? oldNote?.contre ?? '',
     sert_a: sert_a ?? oldNote?.sert_a ?? '',
     exception: exception ?? oldNote?.exception ?? '',
-    tisse: oldNote?.tisse || ''
+    tisse: oldNote?.tisse || '',
+    // Same survival rule for the notebook keys: a model that rewrites a
+    // checklist through kb_write must not unpin it or turn a drawing into text.
+    type: type ?? oldNote?.type ?? '',
+    pinned: (pinned ?? oldNote?.pinned) ? 'true' : ''
   }
   mkdirSync(dirname(abs), { recursive: true })
   const texte = String(body ?? '')
-  writeFileSync(abs, serialiserFrontmatter(meta) + (texte.startsWith('\n') ? texte : `\n${texte}`), 'utf8')
+  writeFileSync(abs, serialiserFrontmatter(meta, oldNote ? lignesInconnues(oldNote.raw) : []) + (texte.startsWith('\n') ? texte : `\n${texte}`), 'utf8')
   return lireNote(chemin)
 }
 
@@ -453,4 +482,39 @@ export function extrairePartie (body, partie) {
   const nextPart = list.slice(k + 1).find(x => x.niveau <= p.niveau)
   const end = nextPart ? nextPart.ligne : lines.length
   return { ...p, texte: lines.slice(p.ligne, end).join('\n').trim() }
+}
+/* ------------------------------------------------------------------ */
+/* The TLDR block                                                      */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The TLDR of a knowledge note lives at the TOP of its body, between two
+ * HTML comments, like the weaving block:
+ *
+ *   <!-- tldr -->
+ *   ...markdown under a minute of reading...
+ *   <!-- /tldr -->
+ *
+ * In the body rather than the frontmatter: it is several lines of markdown
+ * (a table, a list, a quote), which the flat frontmatter cannot hold, and a
+ * model opening the file reads it first. The screen shows it in colour and
+ * hides it from the full note. A rewrite that drops it is not a loss: the
+ * card job (card.js) writes it again.
+ */
+const TLDR_RE = /^\s*<!--\s*tldr\s*-->\n?([\s\S]*?)\n?<!--\s*\/tldr\s*-->\s*/
+
+/** `{ tldr, reste }`: the TLDR markdown (empty if none) and the body without it. */
+export function separerTldr (body) {
+  const src = String(body ?? '')
+  const m = src.match(TLDR_RE)
+  if (!m) return { tldr: '', reste: src }
+  return { tldr: m[1].trim(), reste: src.slice(m[0].length) }
+}
+
+/** The body with this TLDR at its top, replacing any previous one. */
+export function avecTldr (body, tldr) {
+  const { reste } = separerTldr(body)
+  const t = String(tldr ?? '').trim()
+  if (!t) return reste
+  return `<!-- tldr -->\n${t}\n<!-- /tldr -->\n\n${reste.replace(/^\n+/, '')}`
 }
