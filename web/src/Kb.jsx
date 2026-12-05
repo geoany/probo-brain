@@ -134,11 +134,9 @@ function htmlTldr (md) {
   return box.innerHTML
 }
 
-const maintenant = () => {
-  const d = new Date()
-  const z = x => String(x).padStart(2, '0')
-  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`
-}
+/* The birth stamp, written the way the server writes it (store.js), so that a
+   note made here and one made by an agent sort on the same clock. */
+const maintenant = () => new Date().toISOString().slice(0, 19).replace('T', ' ')
 /* A deep copy: the editor owns its note object, the list keeps its own. */
 const copie = n => JSON.parse(JSON.stringify(n))
 /* What leaves for the server: the structure, without the screen's keys. */

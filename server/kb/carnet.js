@@ -38,7 +38,6 @@ const H = 625
    screen's colour key (text, accent, warning, done) to repaint it with the theme. */
 const COULEURS = { t: '#1f2328', a: '#2f6fec', w: '#d97706', d: '#16a34a' }
 
-const aujourdhui = () => new Date().toISOString().slice(0, 10)
 
 /* ------------------------------------------------------------------ */
 /* Reading                                                             */
@@ -273,7 +272,7 @@ export function ajouterLigne ({ note, texte, case: caseVoulue } = {}) {
   if (n?.type === 'dessin') throw new Error(`« ${n.titre} » est un dessin : on n'y ajoute pas de ligne`)
   if (!n) {
     const box = caseVoulue === true
-    const s = ecrireCarnet({ titre: titre.charAt(0).toUpperCase() + titre.slice(1), type: 'lignes', cree: aujourdhui(), lignes: [box ? { t: 'c', x: ligne, ok: false } : { t: 'p', x: ligne }] })
+    const s = ecrireCarnet({ titre: titre.charAt(0).toUpperCase() + titre.slice(1), type: 'lignes', lignes: [box ? { t: 'c', x: ligne, ok: false } : { t: 'p', x: ligne }] })
     return { note: s, cree: true, message: `Note « ${s.titre} » créée dans le carnet (${s.path}), avec ${box ? 'la case' : 'la ligne'} « ${ligne} ».` }
   }
   if (n.type === 'carte') {
