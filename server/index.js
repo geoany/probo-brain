@@ -27,8 +27,10 @@ import { transcrire, voixActive, PLAFOND_VOCAL } from './voice.js'
 import { brancher, publier } from './bus.js'
 import { syncGcal, etatGcal, gcalActif } from './gcal.js'
 import { demarrerHorloge } from './clock.js'
-import { arborescence, listerNotes, lireNote, ecrireNote, supprimerNote, deplacerNote } from './kb/store.js'
+import { arborescence, listerNotes, lireNote, ecrireNote, supprimerNote, deplacerNote, separerTldr } from './kb/store.js'
 import { completerPlusTard } from './kb/card.js'
+import { listerCarnet, ecrireCarnet, supprimerCarnet, ajouterLigne, estCarnet } from './kb/carnet.js'
+import { voirAussi } from './kb/voir.js'
 import { chercher as kbChercher, indexerNote, reconstruire as kbReconstruire, demarrer as kbDemarrer } from './kb/index.js'
 import { noterNote, etatNote } from './history.js'
 import { coffre, ORIGINES as VAULT_ORIGINS, RP_ID as VAULT_RP_ID } from './vault/human.js'
@@ -392,7 +394,42 @@ api.get('/kb/note', wrap((req, res) => {
   const notePath = String(req.query.path || '')
   const n = lireNote(notePath)
   if (!n) return res.status(404).json({ error: 'not found' })
-  res.json(n)
+  // What the reading screen shows apart: the TLDR at the top, the "see also"
+  // with the reason of each link. The body stays whole for whoever wants the file.
+  const { tldr, reste } = separerTldr(n.body)
+  res.json({ ...n, tldr, corps: reste, voir: voirAussi(n) })
+}))
+
+/* The notebook (server/kb/carnet.js): the screen sends a structure, the
+   server writes the markdown. `kb` on the event bus tells the other screens. */
+api.get('/kb/carnet', wrap((req, res) => {
+  res.json({ notes: listerCarnet() })
+}))
+
+api.put('/kb/carnet', wrap((req, res) => {
+  const s = ecrireCarnet(req.body || {})
+  // `_de` names the screen that saved: it ignores its own echo on the bus.
+  publier('kb', { carnet: s.path, de: String(req.body?._de || '') })
+  res.json(s)
+}))
+
+api.delete('/kb/carnet', wrap((req, res) => {
+  const notePath = String(req.query.path || '')
+  if (!estCarnet(notePath)) return res.status(400).json({ error: 'pas une note du carnet' })
+  const ok = supprimerCarnet(notePath)
+  publier('kb', { carnet: notePath, de: String(req.query.de || '') })
+  res.json({ ok })
+}))
+
+api.post('/kb/carnet/ajouter', wrap((req, res) => {
+  const { note, texte, case: box } = req.body || {}
+  try {
+    const r = ajouterLigne({ note, texte, case: typeof box === 'boolean' ? box : undefined })
+    publier('kb', { carnet: r.note.path })
+    res.json({ ok: true, message: r.message, note: r.note })
+  } catch (e) {
+    res.status(400).json({ ok: false, error: e.message })
+  }
 }))
 
 api.put('/kb/note', wrap((req, res) => {

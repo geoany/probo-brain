@@ -322,7 +322,12 @@ export function racine (word) {
  * The list is here, in a single place: copied into each caller, it
  * would end up diverging at the first oversight.
  */
-const EXCLUDED_DIRS = ['savoir/sources/']
+/*
+ * `carnet/` (the notebook: shopping lists, contacts, ideas) is not knowledge
+ * either: the router reasons on meaning, a list of groceries would only
+ * dilute it. Search still finds the notebook, it is not in this list's use.
+ */
+const EXCLUDED_DIRS = ['savoir/sources/', 'carnet/']
 
 export const estCandidat = notePath =>
   !EXCLUDED_DIRS.some(prefix => String(notePath).startsWith(prefix))

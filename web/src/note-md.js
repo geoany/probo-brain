@@ -19,6 +19,8 @@ import { escapeHtml } from './markdown.js'
 /** Removes what the reader has no business seeing. */
 export function nettoyer (body, title = '') {
   let s = String(body ?? '').replace(/\r\n/g, '\n')
+    // The TLDR block is shown apart, at the top (Kb.jsx): never twice.
+    .replace(/<!--\s*tldr\s*-->[\s\S]*?<!--\s*\/tldr\s*-->/g, '')
     .replace(/<!--[\s\S]*?-->/g, '')
   const lines = s.split('\n')
   const out = []
