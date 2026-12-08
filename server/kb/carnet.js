@@ -26,7 +26,7 @@
 import { existsSync, readFileSync, writeFileSync, rmSync, renameSync } from 'node:fs'
 import { basename } from 'node:path'
 import { listerNotes, lireNote, ecrireNote, resoudre, slug } from './store.js'
-import { indexerNote } from './index.js'
+import { indexerNote, liensDe } from './index.js'
 
 export const DOSSIER = 'carnet'
 export const estCarnet = p => String(p || '').startsWith(`${DOSSIER}/`)
@@ -129,7 +129,9 @@ export function versStructure (n) {
     cree: String(n.created || '').slice(0, 10),
     creeAt: String(n.created || ''),
     maj: String(n.updated || '').slice(0, 10),
-    brut: n.raw
+    brut: n.raw,
+    // The [[links]] of the note as the index resolved them, for the screen to follow.
+    liens: Object.fromEntries(liensDe(n.path).sortants.filter(l => l.kind === 'wiki' && l.cible).map(l => [l.brut, l.cible]))
   }
   if (type === 'dessin') out.traits = lireTraits(n.path)
   else if (type === 'carte') out.noeuds = lireNoeuds(n.body)

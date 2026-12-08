@@ -12,7 +12,9 @@
  *  7. a knowledge note opens on its TLDR, its "see also" with reasons, the
  *     whole note folded; the card fields are not shown;
  *  8. one search for both tabs;
- *  9. the phone: the list, a note, the way back.
+ *  9. the phone: the list, a note, the way back;
+ * 10. markdown in a note: formatted at rest, its source under the caret where
+ *     the click landed, a list that goes on with Enter, [[links]] that open.
  *
  * Screenshots in $KB_CAPTURES (a temporary folder by default).
  *
@@ -311,6 +313,101 @@ try {
   await clic("[...document.querySelectorAll('.kb .kbfic')].find(b => b.textContent.includes('Négocier'))")
   await waitFor("!!document.querySelector('.kb .tldr')", 'le TLDR au téléphone')
   await capture('9-tel-lecture', 390)
+
+  /* 10. markdown in a notebook note */
+  carnet.ecrireCarnet({
+    titre: 'Réunion', type: 'lignes', creeAt: '2026-12-04 09:00:00',
+    lignes: [
+      { t: 'p', x: '## Résumé' },
+      { t: 'p', x: "- **Le prix.** Un devis sur-mesure, voir [[Négocier]]" },
+      { t: 'p', x: '  - une sous-puce' },
+      { t: 'p', x: '1. Première idée' },
+      { t: 'p', x: 'Un lien vers [[Courses]] et `du code`' },
+      { t: 'p', x: '[[Personne]] introuvable' },
+      { t: 'c', x: '**Gros** achat', ok: false }
+    ]
+  })
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false })
+  await send('Page.navigate', { url: `${ORIGIN}/` })
+  await waitFor("!!document.querySelector('[title=\"La base de connaissance\"]')", 'la barre latérale, rechargée')
+  await waitFor("!document.querySelector('.lancement')", "la fin de l'animation de lancement")
+  await js("document.querySelector('[title=\"La base de connaissance\"]').click()")
+  await waitFor("[...document.querySelectorAll('.kb .seg button')].some(b => b.textContent === 'Carnet')", 'les onglets')
+  await clic("[...document.querySelectorAll('.kb .seg button')].find(b => b.textContent === 'Carnet')")
+  await waitFor("[...document.querySelectorAll('.kb .cn')].some(b => b.textContent.includes('Réunion'))", 'la note markdown dans la liste')
+  // A note with a box is shown as a checklist: its preview is the box, without the stars.
+  const apercuMd = await js("[...document.querySelectorAll('.kb .cn')].find(b => b.textContent.includes('Réunion')).querySelector('.cn-p').textContent")
+  ok(apercuMd.trim() === 'Gros achat', "l'aperçu de la liste se lit sans les marques", apercuMd)
+  await clic("[...document.querySelectorAll('.kb .cn')].find(b => b.textContent.includes('Réunion'))")
+  await waitFor("document.querySelectorAll('.kb .cl').length === 7", "l'éditeur de la note markdown")
+  const rendu = await js(`(() => {
+    const cl = i => document.querySelector('.kb .cl[data-i="' + i + '"]')
+    return {
+      titre: cl(0).classList.contains('md-h2') && cl(0).querySelector('.ct').textContent,
+      taille: parseFloat(getComputedStyle(cl(0).querySelector('.ct')).fontSize) > parseFloat(getComputedStyle(cl(4).querySelector('.ct')).fontSize),
+      gras: cl(1).querySelector('strong')?.textContent,
+      puce: getComputedStyle(cl(1).querySelector('.ct'), '::after').content !== 'none',
+      sous: getComputedStyle(cl(2)).getPropertyValue('--niv').trim(),
+      num: cl(3).querySelector('.mdnum')?.textContent,
+      code: cl(4).querySelector('code')?.textContent,
+      liens: document.querySelectorAll('.kb .cl .ct a.kbwiki').length,
+      caseGras: cl(6).querySelector('strong')?.textContent,
+      brut: /\\*\\*|##|\\[\\[|\`/.test(document.querySelector('.kb .cls').textContent)
+    }
+  })()`)
+  ok(rendu.titre === 'Résumé' && rendu.taille, 'un titre ## : plus grand, sans les dièses', JSON.stringify(rendu.titre))
+  ok(rendu.gras === "Le prix." && rendu.puce && rendu.sous === '1' && rendu.num === '1.', 'gras, puce dessinée, sous-puce décalée, numéro', JSON.stringify(rendu))
+  ok(rendu.code === 'du code' && rendu.liens === 3 && rendu.caseGras === 'Gros', 'code, liens [[…]], gras dans une case')
+  ok(!rendu.brut, 'au repos, aucune marque markdown ne se voit')
+  await capture('10-markdown')
+
+  // A click in the middle of "sur-mesure": the source shows, the caret is where the click landed.
+  const [mx, my] = await js(`(() => {
+    const ct = document.querySelector('.kb .cl[data-i="1"] .ct')
+    const w = document.createTreeWalker(ct, NodeFilter.SHOW_TEXT)
+    let t; while ((t = w.nextNode()) && !t.data.includes('mesure'));
+    const r = document.createRange(); const k = t.data.indexOf('mesure'); r.setStart(t, k); r.setEnd(t, k + 1)
+    const b = r.getBoundingClientRect(); return [b.left + 1, b.top + b.height / 2]
+  })()`)
+  await souris('mousePressed', mx, my); await souris('mouseReleased', mx, my); await pause(150)
+  const edite = await js(`(() => {
+    const ct = document.querySelector('.kb .cl[data-i="1"] .ct')
+    const s = getSelection(); const r = s.getRangeAt(0).cloneRange(); r.selectNodeContents(ct); r.setEnd(s.anchorNode, s.anchorOffset)
+    return { brut: ct.closest('.cl').classList.contains('md-src'), texte: ct.textContent, pos: r.toString().length, focus: document.activeElement === ct, police: getComputedStyle(ct.closest('.cl')).fontFamily }
+  })()`)
+  const attendu = "- **Le prix.** Un devis sur-mesure, voir [[Négocier]]".indexOf('mesure')
+  ok(edite.brut && edite.focus && edite.texte === "- **Le prix.** Un devis sur-mesure, voir [[Négocier]]", 'au clic, la ligne montre sa source', edite.texte)
+  ok(!/monospace/.test(edite.police), 'la ligne en cours garde la police du texte', edite.police)
+  ok(edite.pos === attendu, 'le curseur tombe là où on a cliqué', `${edite.pos}, attendu ${attendu}`)
+  await taper('X')
+  ok(await attendreFichier(() => fichier('carnet/reunion.md').includes('Un devis sur-Xmesure, voir [[Négocier]]')), 'la frappe part dans le fichier, au bon endroit')
+  await clic("document.querySelector('.kb .cl[data-i=\"4\"] .ct')")
+  ok(await js(`(() => {
+    const a = document.querySelector('.kb .cl[data-i="1"]'); const b = document.querySelector('.kb .cl[data-i="4"]')
+    return !a.classList.contains('md-src') && a.querySelector('strong')?.textContent === "Le prix." && b.classList.contains('md-src') && b.querySelector('.ct').textContent.includes('[[Courses]]')
+  })()`), 'en partant, la ligne se remet en forme ; la ligne cliquée montre la sienne')
+  await capture('10-markdown-edition')
+
+  // Enter goes on with the list; Enter on an empty item ends it.
+  await finDe("document.querySelector('.kb .cl[data-i=\"3\"] .ct')")
+  await entree(); await taper('Deuxième')
+  ok(await attendreFichier(() => fichier('carnet/reunion.md').includes('1. Première idée\n2. Deuxième')), 'Entrée sur « 1. » donne « 2. », la liste reste serrée dans le fichier')
+  await entree(); await entree()
+  ok(await js("document.activeElement?.textContent === '' && !document.activeElement.closest('.cl').className.includes('md-ol')"), 'Entrée sur un numéro vide termine la liste')
+
+  // The links open what they name.
+  await js("document.activeElement && document.activeElement.blur()")
+  await clic("[...document.querySelectorAll('.kb .cl .ct a.kbwiki')].find(a => a.textContent === 'Personne')")
+  await waitFor("document.querySelector('.kbtoast')?.textContent.includes('Personne')", 'le message du lien introuvable')
+  ok(true, 'un lien vers rien le dit')
+  await clic("[...document.querySelectorAll('.kb .cl .ct a.kbwiki')].find(a => a.textContent === 'Courses')")
+  await waitFor("document.querySelector('.kb .cned h1')?.textContent === 'Courses'", 'la note du carnet liée')
+  ok(true, '[[Courses]] ouvre la note du carnet')
+  await clic("[...document.querySelectorAll('.kb .cn')].find(b => b.textContent.includes('Réunion'))")
+  await waitFor("document.querySelectorAll('.kb .cl .ct a.kbwiki').length === 3", 'la note markdown rouverte')
+  await clic("[...document.querySelectorAll('.kb .cl .ct a.kbwiki')].find(a => a.textContent === 'Négocier')")
+  await waitFor("document.querySelector('.kb .kbnote h1')?.textContent === 'Négocier'", 'la note de savoir liée')
+  ok(true, '[[Négocier]] ouvre la note de savoir')
 
   ok(!erreurs.length, 'aucune erreur JavaScript', erreurs.join(' | '))
 } catch (e) {

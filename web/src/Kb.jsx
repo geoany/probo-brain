@@ -140,7 +140,7 @@ const maintenant = () => new Date().toISOString().slice(0, 19).replace('T', ' ')
 /* A deep copy: the editor owns its note object, the list keeps its own. */
 const copie = n => JSON.parse(JSON.stringify(n))
 /* What leaves for the server: the structure, without the screen's keys. */
-const aEnvoyer = n => { const { _cle, brut, ...rest } = n; return rest }
+const aEnvoyer = n => { const { _cle, brut, liens, ...rest } = n; return rest }
 const ordreCarnet = l => [...l].sort((a, b) => (b.epingle - a.epingle) || String(b.creeAt || '').localeCompare(String(a.creeAt || '')))
 
 /* ------------------------------------------------------------------ */
@@ -450,6 +450,7 @@ export default function Kb ({ visible = true }) {
       n.path = r.path
       n.brut = r.brut
       n.maj = r.maj
+      n.liens = r.liens
       if (!n.creeAt) n.creeAt = r.creeAt
       if (ouvertRef.current === cle) store.set('kb-carnet-courant', r.path)
       setCarnet(l => (l || []).map(x => x._cle === cle ? { ...copie(n), _cle: cle } : x))
@@ -479,6 +480,7 @@ export default function Kb ({ visible = true }) {
   const noteOuverte = mode === 'carnet' && carnet ? carnet.find(x => x._cle === ouvert) : null
   const cleOuverte = noteOuverte?._cle || null
   const nouvelleRef = useRef(null)
+  const lienCarnet = useRef(() => {})
 
   useEffect(() => {
     if (!cleOuverte || brut || !edHost.current) return
@@ -488,7 +490,8 @@ export default function Kb ({ visible = true }) {
         setCarnet(l => (l || []).map(x => x._cle === m._cle ? { ...copie(m), _cle: m._cle } : x))
         programmer(m._cle)
       },
-      toast: dire
+      toast: dire,
+      ouvrirLien: cible => lienCarnet.current(cible)
     })
     if (nouvelleRef.current === cleOuverte) { ed.current.focusTitre(); nouvelleRef.current = null }
     return () => { vider(); ed.current?.detruire(); ed.current = null }
@@ -531,6 +534,18 @@ export default function Kb ({ visible = true }) {
     if (n) ouvrirCarnet(n._cle)
   }
   const changerMode = m => { vider(); setMode(m); store.set('kb-mode', m) }
+  /* A [[link]] clicked in a notebook note: the target the index resolved, or
+     else a notebook note of that exact title (the index reads "#1" in
+     [[Episode #1]] as a heading anchor and finds nothing). */
+  lienCarnet.current = cible => {
+    const t = String(cible || '').trim()
+    const liens = noteOuverte?.liens || {}
+    const chemin = liens[t] ||
+      (carnet || []).find(x => x.path && String(x.titre || '').trim().toLowerCase() === t.toLowerCase())?.path ||
+      liens[t.split('#')[0].trim()]
+    if (chemin) ouvrirChemin(chemin)
+    else dire(`« ${t} » n'est pas dans ta KB`)
+  }
 
   const nouvelle = () => {
     vider()
