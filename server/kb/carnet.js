@@ -164,14 +164,22 @@ function corpsDe (s, notePath) {
     tour(racine, 0)
     return `${lignes.join('\n')}\n`
   }
+  // A blank line between two text lines, except inside one markdown block (the
+  // items of a list, the rows of a table, a quote, a code block): written
+  // loose, a list falls apart into as many lists as items in any reader.
+  const bloc = x => /^\s*([-*+•]|\d+[.)])\s/.test(x) ? 'liste' : /^\s*\|/.test(x) ? 'table' : /^\s*>/.test(x) ? 'citation' : ''
   const out = []
+  let code = false
+  let avant = null
   ;(s.lignes || []).forEach((l, i) => {
     const x = String(l.x || '').replace(/\n/g, ' ')
-    if (l.t === 'c') out.push(`- [${l.ok ? 'x' : ' '}] ${x}`)
-    else {
-      if (i > 0 && out.length) out.push('')
-      out.push(x)
-    }
+    if (l.t === 'c') { out.push(`- [${l.ok ? 'x' : ' '}] ${x}`); avant = null; return }
+    const clos = /^\s*```/.test(x)
+    const b = code || clos ? 'code' : bloc(x)
+    if (i > 0 && out.length && !(b && b === avant)) out.push('')
+    out.push(x)
+    if (clos) code = !code
+    avant = b
   })
   return `${out.join('\n').replace(/\n{3,}/g, '\n\n')}\n`
 }
