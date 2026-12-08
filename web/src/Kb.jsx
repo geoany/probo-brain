@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, sAbonner, ECRAN } from './api.js'
-import { renderNote } from './note-md.js'
+import { renderNote, texteMd } from './note-md.js'
 import { IconClose, IconPlus, IconMicro, IconTrash, IconCheck2, IconClock } from './Icons.jsx'
 import { dicter, dicteePossible } from './dictee.js'
 import { deplier } from './fx.js'
@@ -214,11 +214,11 @@ function CarteCarnet ({ n, on, ouvrir }) {
   if (g === 'liste') {
     const cases = n.lignes.filter(l => l.t === 'c')
     apercu = cases.slice(0, 2).map((l, i) => (
-      <div key={i} className={`l${l.ok ? ' ok' : ''}`}><i className="mini" /><span>{l.x || ' '}</span></div>
+      <div key={i} className={`l${l.ok ? ' ok' : ''}`}><i className="mini" /><span>{texteMd(l.x) || ' '}</span></div>
     ))
     compte = <span className="cn-n">{cases.filter(l => l.ok).length}/{cases.length}</span>
   } else if (g === 'texte') {
-    apercu = <div className="tx">{n.lignes.map(l => l.x).filter(Boolean).join(' · ') || ' '}</div>
+    apercu = <div className="tx">{n.lignes.map(l => texteMd(l.x)).filter(Boolean).join(' · ') || ' '}</div>
   } else if (g === 'carte') {
     const r = n.noeuds.find(x => !x.p)
     apercu = <div className="tx">{n.noeuds.filter(x => r && x.p === r.id).map(x => x.t).join(' · ') || r?.t}</div>

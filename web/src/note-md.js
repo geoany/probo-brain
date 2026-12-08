@@ -160,3 +160,78 @@ function inline (raw) {
     .replace(/~~([^~]+)~~/g, '<s>$1</s>')
   return s.replace(/\u0000(\d+)\u0000/g, (_, n) => `<code>${codes[n]}</code>`)
 }
+
+/* ------------------------------------------------------------------ */
+/* The notebook: one line at a time                                    */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The notebook editor (carnet.js) edits a note line by line, each line its own
+ * field: a line is shown formatted while the caret is elsewhere and turns back
+ * into its source under the caret, as in the outliner. So a line is rendered
+ * alone here, and what the lines above open (a code block, a table) comes in
+ * `ctx`, from contextesMd.
+ *
+ * One rule holds the whole thing: the rendered TEXT is the source with its
+ * markers taken out, never a character added. carnet.js puts the caret back
+ * where the click landed by walking the two texts side by side; the bullet,
+ * the quote bar and the rule are therefore drawn by CSS, not written.
+ */
+
+const FENCE = /^\s*```/
+const TABLE_SEP = /^\s*\|[\s|:]*-[\s|:-]*$/
+const TABLE_ROW = /^\s*\|.*\|\s*$/
+
+/** Inline formatting, plus the bare addresses a hand-written note carries. */
+export function inlineMd (raw) {
+  return inline(raw)
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (_, p, u) => `${p}<a href="${u}" target="_blank" rel="noopener noreferrer">${u.replace(/^https?:\/\/(www\.)?/, '')}</a>`)
+}
+
+/** For each line, what the lines above open: 'code', 'th' (a table head) or ''. A null is a box, outside any block. */
+export function contextesMd (textes) {
+  let code = false
+  return textes.map((t, i) => {
+    if (t == null) return ''
+    if (FENCE.test(t)) { code = !code; return '' }
+    if (code) return 'code'
+    return TABLE_ROW.test(t) && TABLE_SEP.test(textes[i + 1] || '') ? 'th' : ''
+  })
+}
+
+/**
+ * A text line of the notebook: `cls` goes on the row (it keeps its shape while
+ * edited: a heading stays large), `style` carries its depth or its columns,
+ * `html` fills the field at rest.
+ */
+export function ligneMd (raw, ctx = '') {
+  const s = String(raw ?? '')
+  const m = (cls, html, style = '') => ({ cls, html, style })
+  if (FENCE.test(s)) return m('md-fence', escapeHtml(s))
+  if (ctx === 'code') return m('md-code', escapeHtml(s))
+  const h = s.match(/^(#{1,6})\s+(.*)$/)
+  if (h) return m(`md-h md-h${Math.min(h[1].length, 4)}`, inlineMd(h[2]))
+  if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(s)) return m('md-hr', '<span class="mdhr" aria-hidden="true"></span>')
+  const niv = x => Math.floor(x.replace(/\t/g, '  ').length / 2)
+  const li = s.match(/^(\s*)[-*+•]\s+(.*)$/)
+  if (li) return m('md-li', inlineMd(li[2]), `--niv:${niv(li[1])}`)
+  const ol = s.match(/^(\s*)(\d+[.)])\s+(.*)$/)
+  if (ol) return m('md-ol', `<span class="mdnum">${ol[2]}</span>${inlineMd(ol[3])}`, `--niv:${niv(ol[1])}`)
+  const q = s.match(/^\s*>\s?(.*)$/)
+  if (q) return m('md-q', inlineMd(q[1]))
+  if (TABLE_SEP.test(s)) return m('md-tsep', '<span class="mdhr" aria-hidden="true"></span>')
+  if (TABLE_ROW.test(s)) {
+    const cells = s.trim().replace(/^\||\|$/g, '').split('|')
+    return m(`md-tr${ctx === 'th' ? ' md-th' : ''}`, cells.map(c => `<span class="mdc">${inlineMd(c.trim())}</span>`).join(''), `--cols:${cells.length}`)
+  }
+  return m('', inlineMd(s))
+}
+
+/** The plain text of a line, for a list preview: what one reads, without the marks. */
+export function texteMd (raw) {
+  return ligneMd(raw).html
+    .replace(/<span class="mdc">/g, ' ').replace(/<span class="mdnum">([^<]*)<\/span>/g, '$1 ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ').trim()
+}

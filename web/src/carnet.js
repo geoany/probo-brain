@@ -9,7 +9,9 @@
  *
  * Four kinds of note, one structure (server/kb/carnet.js writes the file):
  * - lines (`type: 'lignes'`): text and boxes mixed, Enter makes the next line
- *   of the same kind, a checked box is struck through and STAYS IN PLACE;
+ *   of the same kind, a checked box is struck through and STAYS IN PLACE. A
+ *   line is markdown: formatted while the caret is elsewhere, its source under
+ *   the caret (note-md.js, ligneMd), as in the outliner;
  * - drawing (`'dessin'`): strokes on a 1000 × 625 sheet, mouse, finger or pen;
  * - mind map (`'carte'`): bubbles linked to their parent, dragged, renamed;
  * - a brand-new note (`type: null`) asks which of the four it will be.
@@ -20,6 +22,7 @@
  */
 import { onde, arrivee, deplier } from './fx.js'
 import { escapeHtml as esc } from './markdown.js'
+import { ligneMd, inlineMd, contextesMd } from './note-md.js'
 
 /* ------------------------------------------------------------------ */
 /* Kinds, colours and icons, shared with Kb.jsx                         */
@@ -130,7 +133,7 @@ const c = (x, ok = false) => ({ t: 'c', x, ok })
 const p = x => ({ t: 'p', x })
 const dateFr = iso => { const [, m, d] = String(iso || '').split('-'); return d && m ? `${d}/${m}` : '' }
 
-export function monterEditeur (host, n, { changer = () => {}, toast = () => {} } = {}) {
+export function monterEditeur (host, n, { changer = () => {}, toast = () => {}, ouvrirLien = () => {} } = {}) {
   const st = { sel: null, couleur: 't', dernier: null, observe: null, glisse: null, trait: null }
   const signaler = () => changer(n)
 
@@ -152,11 +155,81 @@ export function monterEditeur (host, n, { changer = () => {}, toast = () => {} }
     }
     if (n.type === 'dessin') return dessinerFeuille(tete)
     if (n.type === 'carte') return dessinerCarte(tete)
+    const cx = contextes()
+    const fs = (n.lignes || []).map((l, i) => forme(l, cx[i]))
     host.innerHTML = `<div class="cned">${tete}
-      <div class="cls">${(n.lignes || []).map((l, i) => ligne(l, i)).join('')}</div>
-      <div class="cnaide"><kbd>Entrée</kbd> ligne suivante · <kbd>⌫</kbd> au début enlève la case · le bouton case transforme la ligne</div></div>`
+      <div class="cls">${(n.lignes || []).map((l, i) => ligne(l, i, fs[i])).join('')}</div>
+      <div class="cnaide"><kbd>Entrée</kbd> ligne suivante · <kbd>⌫</kbd> au début enlève la case · le bouton case transforme la ligne · le markdown se met en forme : <b>## titre</b>, <b>- puce</b>, <b>**gras**</b></div></div>`
+    host.querySelectorAll('.cl .ct').forEach((ct, i) => { ct._html = fs[i].html })
   }
-  const ligne = (l, i) => `<div class="cl ${l.t}${l.ok ? ' ok' : ''}" data-i="${i}">${l.t === 'c' ? `<button class="cb${l.ok ? ' on' : ''}" aria-label="cocher"></button>` : ''}<span class="ct" contenteditable="true" spellcheck="true" data-ph="${l.t === 'c' ? 'Élément de liste' : 'Écris ici'}">${esc(l.x)}</span></div>`
+  const ligne = (l, i, f) => `<div class="${classes(l, f)}" data-i="${i}"${f.style ? ` style="${f.style}"` : ''}>${l.t === 'c' ? `<button class="cb${l.ok ? ' on' : ''}" aria-label="cocher"></button>` : ''}<span class="ct" contenteditable="true" spellcheck="true" data-ph="${l.t === 'c' ? 'Élément de liste' : 'Écris ici'}">${f.html}</span></div>`
+
+  /* ---------- markdown: formatted at rest, the source under the caret ---------- */
+  // A box carries inline formatting only; a text line can be a heading, a bullet...
+  const forme = (l, ctx) => l.t === 'c' ? { cls: '', style: '', html: inlineMd(l.x) } : ligneMd(l.x, ctx)
+  const classes = (l, f, brut = false) => `cl ${l.t}${l.ok ? ' ok' : ''}${f.cls ? ` ${f.cls}` : ''}${brut ? ' md-src' : ''}`
+  const contextes = () => contextesMd((n.lignes || []).map(l => l.t === 'p' ? l.x : null))
+  /** The row takes the shape of its source (a heading stays large while edited). */
+  function habiller (cl, brut) {
+    const i = +cl.dataset.i
+    const l = n.lignes[i]
+    if (!l) return null
+    const f = forme(l, contextes()[i])
+    cl.className = classes(l, f, brut)
+    cl.style.cssText = f.style
+    return f
+  }
+  /** Back to formatted, every row the caret is not in: a fence typed above changes the lines below. */
+  function reformer () {
+    const cx = contextes()
+    host.querySelectorAll('.cl').forEach(cl => {
+      if (cl.contains(document.activeElement)) return
+      const l = n.lignes[+cl.dataset.i]
+      const ct = cl.querySelector('.ct')
+      if (!l || !ct) return
+      const f = forme(l, cx[+cl.dataset.i])
+      cl.className = classes(l, f)
+      cl.style.cssText = f.style
+      // Compared to what was last written, never to innerHTML (the browser
+      // re-serialises it): a field rewritten for nothing loses its caret.
+      if (ct._html !== f.html) { ct.innerHTML = f.html; ct._html = f.html }
+    })
+  }
+  /** The field shows its source; the caret is placed by the caller. */
+  function enBrut (ct) {
+    const cl = ct.closest('.cl')
+    if (cl.classList.contains('md-src')) return false
+    const l = n.lignes[+cl.dataset.i]
+    habiller(cl, true)
+    // A line without any mark is the same text both ways: untouched, the
+    // caret stays where the click put it.
+    if (ct.textContent === l.x && !ct.firstElementChild) return false
+    ct.textContent = l.x
+    ct._html = null
+    return true
+  }
+  /** Where, in the text of a field, the pointer is. */
+  function sousPointeur (ct, x, y) {
+    let node, off
+    if (document.caretPositionFromPoint) { const q = document.caretPositionFromPoint(x, y); node = q?.offsetNode; off = q?.offset } else if (document.caretRangeFromPoint) { const q = document.caretRangeFromPoint(x, y); node = q?.startContainer; off = q?.startOffset }
+    if (!node || !ct.contains(node)) return null
+    const r = document.createRange()
+    r.selectNodeContents(ct)
+    r.setEnd(node, off)
+    return r.toString().length
+  }
+  /* The rendered text is the source minus its marks (note-md.js): walk both
+     side by side to find, in the source, the character the click was before. */
+  function versSource (vu, src, k) {
+    if (k == null || k >= vu.length) return src.length
+    let j = 0
+    for (let a = 0; a <= k; a++) {
+      const at = src.indexOf(vu[a], j)
+      if (a === k) return at < 0 ? j : at
+      if (at >= 0) j = at + 1
+    }
+    return src.length
+  }
 
   function choisir (g) {
     if (g === 'texte') { n.type = 'lignes'; n.lignes = [p('')] }
@@ -177,17 +250,21 @@ export function monterEditeur (host, n, { changer = () => {}, toast = () => {} }
     r.setEnd(s.getRangeAt(0).startContainer, s.getRangeAt(0).startOffset)
     return r.toString().length
   }
-  function poser (i, pos) {
-    const ct = host.querySelector(`.cl[data-i="${i}"] .ct`)
-    if (!ct) return
-    ct.focus()
-    const t = ct.firstChild
+  function curseur (el, pos) {
+    const t = el.firstChild
     const r = document.createRange()
-    if (t) r.setStart(t, Math.min(pos, t.length)); else r.setStart(ct, 0)
+    if (t) r.setStart(t, Math.min(pos, t.length)); else r.setStart(el, 0)
     r.collapse(true)
     const s = window.getSelection()
     s.removeAllRanges()
     s.addRange(r)
+  }
+  function poser (i, pos) {
+    const ct = host.querySelector(`.cl[data-i="${i}"] .ct`)
+    if (!ct) return
+    enBrut(ct)
+    ct.focus()
+    curseur(ct, pos)
   }
   function refaire (i, pos, nouvelle = false) {
     dessiner()
@@ -196,7 +273,41 @@ export function monterEditeur (host, n, { changer = () => {}, toast = () => {} }
     signaler()
   }
 
-  const onFocus = e => { const cl = e.target.closest?.('.cl'); if (cl) st.dernier = +cl.dataset.i }
+  /* Reached by the keyboard (Tab) or by a script: the source, the caret at the end. */
+  const onFocus = e => {
+    const cl = e.target.closest?.('.cl')
+    if (!cl) return
+    st.dernier = +cl.dataset.i
+    const ct = e.target.closest('.ct')
+    if (ct && enBrut(ct)) curseur(ct, n.lignes[+cl.dataset.i].x.length)
+  }
+  const onBlur = e => {
+    if (!e.target.closest?.('.cl.md-src')) return
+    // The window lost focus (another app, another tab): the line stays as it
+    // is, and the caret is still there on the way back.
+    if (!document.hasFocus()) return
+    reformer()
+  }
+  /* A press on a line at rest is handled here, not by the browser: it would
+     put the caret in the formatted text, then lose it when the text turns
+     into its source (Chrome places it after the focus, at the start). The
+     place of the press is read on the formatted line, then found in the source. */
+  const onMouse = e => {
+    const ct = e.target.closest?.('.ct')
+    if (!ct || e.button !== 0 || ct.closest('.cl').classList.contains('md-src')) return
+    e.preventDefault()
+    // A link stays a link at rest (as in the outliner).
+    const a = e.target.closest('a')
+    if (a) {
+      if (a.classList.contains('kbwiki')) ouvrirLien(a.dataset.note)
+      else window.open(a.href, '_blank', 'noopener')
+      return
+    }
+    const vu = ct.textContent
+    const k = sousPointeur(ct, e.clientX, e.clientY)
+    ct.focus()
+    curseur(ct, versSource(vu, n.lignes[+ct.closest('.cl').dataset.i].x, k))
+  }
   const onClick = e => {
     const cb = e.target.closest?.('.cl .cb')
     if (!cb || n.type !== 'lignes') return
@@ -222,7 +333,7 @@ export function monterEditeur (host, n, { changer = () => {}, toast = () => {} }
       return
     }
     const cl = e.target.closest?.('.cl')
-    if (cl && n.type === 'lignes') { n.lignes[+cl.dataset.i].x = e.target.textContent; signaler() }
+    if (cl && n.type === 'lignes') { n.lignes[+cl.dataset.i].x = e.target.textContent; habiller(cl, true); signaler() }
   }
   const onKey = e => {
     if (e.target.matches?.('h1') && e.key === 'Enter') {
@@ -239,6 +350,17 @@ export function monterEditeur (host, n, { changer = () => {}, toast = () => {} }
     if (e.key === 'Enter') {
       e.preventDefault()
       if (l.t === 'c' && !l.x) { l.t = 'p'; delete l.ok; refaire(i, 0); return }
+      // A bullet or a number goes on to the next line; Enter on an empty one ends the list.
+      const puce = l.t === 'p' && l.x.match(/^(\s*)([-*+•]|\d+[.)])\s+/)
+      if (puce && pos >= puce[0].length) {
+        if (!l.x.slice(puce[0].length).trim()) { l.x = ''; refaire(i, 0); return }
+        const marque = /\d/.test(puce[2]) ? `${parseInt(puce[2], 10) + 1}${puce[2].slice(-1)}` : puce[2]
+        const tete = `${puce[1]}${marque} `
+        n.lignes.splice(i + 1, 0, p(tete + l.x.slice(pos)))
+        l.x = l.x.slice(0, pos)
+        refaire(i + 1, tete.length, true)
+        return
+      }
       const reste = l.x.slice(pos)
       l.x = l.x.slice(0, pos)
       n.lignes.splice(i + 1, 0, l.t === 'c' ? c(reste) : p(reste))
@@ -263,6 +385,8 @@ export function monterEditeur (host, n, { changer = () => {}, toast = () => {} }
     document.execCommand('insertText', false, t)
   }
   host.addEventListener('focusin', onFocus)
+  host.addEventListener('focusout', onBlur)
+  host.addEventListener('mousedown', onMouse)
   host.addEventListener('click', onClick)
   host.addEventListener('input', onInput)
   host.addEventListener('keydown', onKey)
@@ -441,6 +565,8 @@ export function monterEditeur (host, n, { changer = () => {}, toast = () => {} }
     detruire () {
       st.observe?.disconnect()
       host.removeEventListener('focusin', onFocus)
+      host.removeEventListener('focusout', onBlur)
+      host.removeEventListener('mousedown', onMouse)
       host.removeEventListener('click', onClick)
       host.removeEventListener('input', onInput)
       host.removeEventListener('keydown', onKey)
